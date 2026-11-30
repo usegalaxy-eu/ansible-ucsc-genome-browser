@@ -73,6 +73,7 @@
         state: link
         owner: root
         group: root
+        follow: false
         force: true
         # if `/gbdb/` already exists and is a directory, the task will fail,
         # despite `force: true`; that's probably a good idea, since it likely
