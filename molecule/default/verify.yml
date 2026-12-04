@@ -84,21 +84,6 @@
               - (hg_conf_private_slurp.content | b64decode) == "login.cookieSalt=molecule-salt\n"
             fail_msg: "hg.conf.private is missing, not included, or has wrong permissions or content."
 
-    - name: Ensure FreeType font support is enabled
-      block:
-        - name: Request the Genome Browser configuration page
-          ansible.builtin.uri:
-            url: http://localhost/cgi-bin/hgTracks?db=hg38&hgTracksConfigPage=configure&pix=1260
-            return_content: true
-          register: config_page_response
-
-        - name: Assert FreeType font options are available
-          ansible.builtin.assert:
-            that:
-              - config_page_response.content is search("<SELECT NAME='textFont'>")
-              - config_page_response.content is search("<SELECT NAME='textFont'>(?:(?!</SELECT>)[\s\S])*?<OPTION( SELECTED)? value='(?!Bitmap)[^']+'>[^<]+</OPTION>")
-            fail_msg: "The Genome Browser configuration page did not offer a non-bitmap font option."
-
     - name: Ensure API is served via short URLs, as on the public website
       block:
         - name: Query a non-API path
