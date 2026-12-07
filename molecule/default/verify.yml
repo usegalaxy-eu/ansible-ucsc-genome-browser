@@ -238,6 +238,12 @@
             paths: "{{ backup_dir }}"
           register: backups
 
+        - name: List the tables in the database backup
+          ansible.builtin.shell:
+            cmd: "zcat {{ backup_dir }}/databases-*.sql.gz | grep '^CREATE TABLE'"
+          register: backup_tables
+          changed_when: false
+
         - name: Assert the backup timer is enabled and the backups were made
           vars:
             names: "{{ backups.files | map(attribute='path') | map('basename') | list }}"
@@ -248,7 +254,9 @@
               - names | select('match', 'databases-.*\\.sql\\.gz$') | length == 1
               - names | select('match', 'ct-.*\\.tar\\.gz$') | length == 1
               - "'molecule-old-backup' not in names"
-            fail_msg: "The backup timer is not active, a backup is missing, or an old backup was not removed."
+              - "'`namedSessionDb`' in backup_tables.stdout"
+              - "'`userDb`' not in backup_tables.stdout"
+            fail_msg: "The backup timer is not active, a backup is missing, an old backup was not removed, or carts were backed up."
 
     - name: Ensure the custom track cleaner removes stale custom tracks
       become: true
@@ -302,6 +310,40 @@
               - not stale_ct_file_stat.stat.exists
               - stale_ct_table.stdout == ""
             fail_msg: "The custom track cleaner timer is not active or it did not remove a stale file or table."
+
+    - name: Ensure the cart cleaner removes old carts
+      become: true
+      block:
+        - name: Get cart cleaner timer state
+          ansible.builtin.systemd_service:
+            name: ucsc-genome-browser-cart-cleaner.timer
+          register: cart_clean_timer
+
+        - name: Create an old cart
+          ansible.builtin.command:
+            cmd: >-
+              mysql hgcentral -e "INSERT INTO userDb VALUES
+              (NULL, 'molecule', 0, '2020-01-01', '2020-01-01', 1, '')"
+          changed_when: true
+
+        - name: Run the cart cleaner
+          ansible.builtin.systemd_service:
+            name: ucsc-genome-browser-cart-cleaner.service
+            state: started
+
+        - name: Look up the old cart
+          ansible.builtin.command:
+            cmd: mysql -N hgcentral -e "SELECT COUNT(*) FROM userDb WHERE contents = 'molecule'"
+          register: old_cart
+          changed_when: false
+
+        - name: Assert the cart cleaner is enabled and removed the old cart
+          ansible.builtin.assert:
+            that:
+              - cart_clean_timer.status.UnitFileState == "enabled"
+              - cart_clean_timer.status.ActiveState == "active"
+              - old_cart.stdout == "0"
+            fail_msg: "The cart cleaner timer is not active or it did not remove an old cart."
 
     - name: Ensure the genome assembly update timer is disabled
       block:

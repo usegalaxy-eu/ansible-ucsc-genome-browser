@@ -41,6 +41,11 @@ ucsc_genome_browser_custom_tracks_clean_enabled: true
 ucsc_genome_browser_custom_tracks_clean_schedule: daily
 ucsc_genome_browser_custom_tracks_clean_age: 2880  # 120 days
 
+# old carts are deleted by a systemd timer
+ucsc_genome_browser_cart_clean_enabled: true
+ucsc_genome_browser_cart_clean_schedule: daily
+ucsc_genome_browser_cart_clean_chunk_size: 10000
+
 # user data (`hgcentral`, `customTrash`, trash `ct/`) is backed up by a systemd timer
 ucsc_genome_browser_backup_enabled: true
 ucsc_genome_browser_backup_schedule: daily
@@ -117,13 +122,20 @@ timer removes custom tracks unused for
 saved sessions keep their custom tracks) using UCSC's `dbTrash`. Set
 `ucsc_genome_browser_custom_tracks_clean_enabled` to `false` to disable it.
 
+Every visitor gets a cart in `hgcentral.userDb` and `sessionDb`, so bots fill
+these tables quickly. A further timer deletes old carts with the rules of UCSC's
+[`hgcentralTidy`](https://github.com/ucscGenomeBrowser/kent/blob/master/src/hg/hgcentralTidy/hgcentralTidy.c),
+for example carts used only once. Accounts and saved sessions are kept. Set
+`ucsc_genome_browser_cart_clean_enabled` to `false` to disable it.
+
 A further timer backs up the user data: user accounts and saved sessions
 (`hgcentral`), custom tracks (`customTrash`) and the custom track files in the
 trash `ct/` directory. The genome assemblies are not backed up, as they can be
-downloaded again, nor are the big `hgcentral` tables that the software update
-reloads from UCSC. Backups are written to `ucsc_genome_browser_backup_dir` and
-kept for `ucsc_genome_browser_backup_keep_days` days. Point it to storage off
-the host. Set `ucsc_genome_browser_backup_enabled` to `false` to disable it.
+downloaded again, nor are carts and the big `hgcentral` tables that the
+software update reloads from UCSC. Backups are written to
+`ucsc_genome_browser_backup_dir` and kept for
+`ucsc_genome_browser_backup_keep_days` days. Point it to storage off the host.
+Set `ucsc_genome_browser_backup_enabled` to `false` to disable it.
 To restore, run `zcat databases-<date>.sql.gz | mysql` and extract
 `ct-<date>.tar.gz` into the trash directory.
 
