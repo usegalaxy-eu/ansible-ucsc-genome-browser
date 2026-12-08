@@ -80,6 +80,7 @@
             that:
               - hg_conf_decoded is search('^include hg.conf.private$', multiline=True)
               - hg_conf_private_stat.stat.mode == "0640"
+              - hg_conf_private_stat.stat.pw_name == "root"
               - hg_conf_private_stat.stat.gr_name == "apache"
               - (hg_conf_private_slurp.content | b64decode) == "login.cookieSalt=molecule-salt\n"
             fail_msg: "hg.conf.private is missing, not included, or has wrong permissions or content."
