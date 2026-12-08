@@ -57,11 +57,15 @@
 
         - name: Assert hg.conf settings
           ansible.builtin.assert:
-            that:
-              - "hg_conf_decoded is search('^{{ item.key }}={{ item.value }}$', multiline=True)"
-              - "hg_conf_decoded is search('^include hg.conf.private$', multiline=True)"
+            that: "hg_conf_decoded is search('^{{ item.key }}={{ item.value }}$', multiline=True)"
             fail_msg: "One or more hg.conf settings are missing or incorrect."
           loop: "{{ ucsc_genome_browser_hg_conf_settings | dict2items }}"
+
+        - name: Assert hg.conf.private include is present
+          ansible.builtin.assert:
+            that: "hg_conf_decoded is search('^include hg.conf.private$', multiline=True)"
+            fail_msg: "Settings file hg.conf does not load hg.conf.private secrets file."
+          when: ucsc_genome_browser_hg_conf_private_settings | length > 0
 
         - name: Assert hg.conf.private settings
           ansible.builtin.assert:
