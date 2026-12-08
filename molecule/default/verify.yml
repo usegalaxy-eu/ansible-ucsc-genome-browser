@@ -79,7 +79,6 @@
           register: hg_conf_private_stat
 
         - name: Assert hg.conf.private file is readable only by Apache
-          become: true
           ansible.builtin.assert:
             that:
               - hg_conf_private_stat.stat.mode == "0640"
