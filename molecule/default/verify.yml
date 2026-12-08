@@ -32,21 +32,59 @@
             fail_msg: "`/gbdb/` is not a directory. It should be a directory."
 
     - name: Ensure hg.conf settings have been applied
+      vars:
+        hg_conf_path: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf"
+        hg_conf_private_path: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf.private"
       block:
         - name: Read hg.conf file
           ansible.builtin.slurp:
-            src: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf"
+            src: "{{ hg_conf_path }}"
           register: hg_conf_slurp
+
+        - name: Read hg.conf.private file
+          become: true
+          ansible.builtin.slurp:
+            src: "{{ hg_conf_private_path }}"
+          register: hg_conf_private_slurp
 
         - name: Decode hg.conf content
           ansible.builtin.set_fact:
             hg_conf_decoded: "{{ hg_conf_slurp.content | b64decode }}"
+
+        - name: Decode hg.conf.private content
+          ansible.builtin.set_fact:
+            hg_conf_private_decoded: "{{ hg_conf_private_slurp.content | b64decode }}"
 
         - name: Assert hg.conf settings
           ansible.builtin.assert:
             that: "hg_conf_decoded is search('^{{ item.key }}={{ item.value }}$', multiline=True)"
             fail_msg: "One or more hg.conf settings are missing or incorrect."
           loop: "{{ ucsc_genome_browser_hg_conf_settings | dict2items }}"
+
+        - name: Assert hg.conf.private include is present
+          ansible.builtin.assert:
+            that: "hg_conf_decoded is search('^include hg.conf.private$', multiline=True)"
+            fail_msg: "Settings file hg.conf does not load hg.conf.private secrets file."
+          when: ucsc_genome_browser_hg_conf_private_settings | length > 0
+
+        - name: Assert hg.conf.private settings
+          ansible.builtin.assert:
+            that: "hg_conf_private_decoded is search('^{{ item.key }}={{ item.value }}$', multiline=True)"
+            fail_msg: "One or more hg.conf.private settings are missing or incorrect."
+          loop: "{{ ucsc_genome_browser_hg_conf_private_settings | dict2items }}"
+
+        - name: Stat hg.conf.private file
+          ansible.builtin.stat:
+            path: "{{ hg_conf_private_path }}"
+          register: hg_conf_private_stat
+
+        - name: Assert hg.conf.private file is readable only by Apache
+          ansible.builtin.assert:
+            that:
+              - hg_conf_private_stat.stat.mode == "0640"
+              - hg_conf_private_stat.stat.pw_name == "root"
+              - hg_conf_private_stat.stat.gr_name == "apache"
+            fail_msg: "hg.conf.private has incorrect permissions."
 
     - name: Ensure the Plausible analytics script is set up
       block:
@@ -61,28 +99,6 @@
               - plausible_js_stat.stat.exists
               - hg_conf_decoded is search('^addJs=plausible.js$', multiline=True)
             fail_msg: "plausible.js is missing or not loaded via `addJs` in hg.conf."
-
-    - name: Ensure private hg.conf settings have been applied
-      become: true
-      block:
-        - name: Read hg.conf.private file
-          ansible.builtin.slurp:
-            src: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf.private"
-          register: hg_conf_private_slurp
-
-        - name: Stat hg.conf.private file
-          ansible.builtin.stat:
-            path: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf.private"
-          register: hg_conf_private_stat
-
-        - name: Assert hg.conf.private is included, readable only by Apache and holds the settings
-          ansible.builtin.assert:
-            that:
-              - hg_conf_decoded is search('^include hg.conf.private$', multiline=True)
-              - hg_conf_private_stat.stat.mode == "0640"
-              - hg_conf_private_stat.stat.gr_name == "apache"
-              - (hg_conf_private_slurp.content | b64decode) == "login.cookieSalt=molecule-salt\n"
-            fail_msg: "hg.conf.private is missing, not included, or has wrong permissions or content."
 
     - name: Ensure API is served via short URLs, as on the public website
       block:
