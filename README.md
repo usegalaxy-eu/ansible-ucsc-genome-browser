@@ -64,6 +64,22 @@ ucsc_genome_browser_bottleneck_except: []  # never throttled
 # Plausible analytics, off when the domain is empty
 ucsc_genome_browser_plausible_domain: ""  # e.g. genome-browser.galaxyproject.eu
 ucsc_genome_browser_plausible_server: https://plausible.galaxyproject.eu
+
+# ---- GLOBAL SETTINGS ----
+# Your setting is not listed here? Don't worry, they are just placeholders!
+# This role will automatically pick up any setting starting with
+# "ucsc_genome_browser_setting_" supported by the UCSC Genome Browser
+# installation script. Any undefined settings will use the default value from
+# the installation script.
+ucsc_genome_browser_setting_APACHEDIR: "{{ undef() }}"
+ucsc_genome_browser_setting_HTDOCDIR: "{{ undef() }}"
+...
+ucsc_genome_browser_setting_APTERR: "{{ undef() }}"
+# ---- END GLOBAL SETTINGS ----
+ucsc_genome_browser_hg_conf_settings: {}
+  # login.https: "on"  # the setup script sets this to "off", which breaks hgLogin over https
+ucsc_genome_browser_hg_conf_private_settings: {}  # secrets, written to hg.conf.private
+  # login.cookieSalt: "{{ vault_ucsc_genome_browser_hg_conf_login_cookie_salt }}"
 ```
 
 Use `ucsc_genome_browser_setup_script` to pin the installer script to a
@@ -73,6 +89,10 @@ integrity of the script; leave it blank to skip the verification. The
 setup script is installed to `ucsc_genome_browser_setup_script_path`. After
 the setup is complete, the script is still called on a schedule to execute
 recurrent upkeep jobs.
+
+The installer script hardcodes a few global settings (e.g. `APACHEDIR`,
+`MYSQLUSER`). This role allows customizing such settings via the
+`ucsc_genome_browser_setting_*` variables.
 
 The UCSC Genome Browser can operate in two modes: online and offline. In
 online mode, data is loaded from UCSC when not present locally. In offline
@@ -135,22 +155,6 @@ short URLs for the API via Apache rewrite rules, so that the API endpoints
 cross-origin requests are allowed. For example, with short URLs enabled,
 `/list/ucscGenomes` answers the same as `/cgi-bin/hubApi/list/ucscGenomes`.
 
-Settings in `ucsc_genome_browser_hg_conf_private_settings` (empty by default)
-are written to `hg.conf.private`, which only Apache can read, and included
-from `hg.conf`. Use it for secrets. For example, to enable
-[OAuth login](https://genome.ucsc.edu/goldenPath/help/mirrorManual.html) with
-GitHub (redirect URI `https://<host>/cgi-bin/hgLogin`):
-
-```yaml
-ucsc_genome_browser_hg_conf_settings:
-  login.https: "on"
-  login.oauth.providers: github
-  login.oauth.github.clientId: Ov23xxxxxxxx
-ucsc_genome_browser_hg_conf_private_settings:
-  login.cookieSalt: "{{ vault_login_cookie_salt }}"  # long random string
-  login.oauth.github.clientSecret: "{{ vault_github_client_secret }}"
-```
-
 Set `ucsc_genome_browser_bottleneck_enabled` to `true` to rate-limit hyperactive
 clients (bots, scrapers) with `bottleneck`, a daemon that the CGIs ask how long
 to delay each client. UCSC publishes no binary, so the role builds it from the
@@ -164,6 +168,15 @@ The role adds a small script via the hg.conf `addJs` key, which sends only the
 URL path, never the query string. Downloads (Table Browser output files and
 file links) are sent as `File Download` events. Static pages such as the help
 pages are not counted.
+
+The UCSC Genome Browser web CGI binaries and command-line utilities are
+configured via the hg.conf configuration file (INI format). Use the
+`ucsc_genome_browser_hg_conf_settings` mapping to manage the keys and values of
+the configuration file.
+
+Settings defined in `ucsc_genome_browser_hg_conf_private_settings` are written
+to another file `hg.conf.private`, which only Apache can read, and loaded via
+an `include` statement in `hg.conf`. Use it **for secrets**.
 
 ## Dependencies
 
