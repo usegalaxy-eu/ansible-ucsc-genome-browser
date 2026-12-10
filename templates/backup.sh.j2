@@ -18,7 +18,7 @@ mv "$BACKUP_DIR/.databases.tmp" "$BACKUP_DIR/databases-$STAMP.sql.gz"
 
 # custom track pointer files
 if [ -d "$TRASHDIR/ct" ]; then
-    tar -czf "$BACKUP_DIR/.ct.tmp" -C "$TRASHDIR" ct
+    tar --atime-preserve=system -czf "$BACKUP_DIR/.ct.tmp" -C "$TRASHDIR" ct
     mv "$BACKUP_DIR/.ct.tmp" "$BACKUP_DIR/ct-$STAMP.tar.gz"
 fi
 
