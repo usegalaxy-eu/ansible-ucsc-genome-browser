@@ -7,16 +7,6 @@
     group: root
     mode: "0755"
 
-- name: Create the custom track usage table, which `dbTrash` expects
-  # same schema as `createMetaInfo()` in kent/src/hg/lib/customTrack.c, which
-  # otherwise only runs when the first custom track is loaded
-  ansible.builtin.command:
-    cmd: >-
-      {{ ucsc_genome_browser_setting_MYSQL }} customTrash -e
-      "CREATE TABLE IF NOT EXISTS metaInfo (name varchar(255) not null,
-      useCount int not null, lastUse datetime not null, PRIMARY KEY(name))"
-  changed_when: false
-
 - name: Get the MariaDB socket path
   # the installer comments out the sockets in hg.conf on EL, and `dbTrash`
   # falls back to the wrong default
