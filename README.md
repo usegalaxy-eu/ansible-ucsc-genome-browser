@@ -48,6 +48,9 @@ ucsc_genome_browser_dbtrash_path: /usr/local/bin/dbTrash
 ucsc_genome_browser_backup_enabled: true
 ucsc_genome_browser_backup_schedule: daily
 ucsc_genome_browser_backup_dir: /var/backups/ucsc-genome-browser
+ucsc_genome_browser_backup_dir_owner: root
+ucsc_genome_browser_backup_dir_group: root
+ucsc_genome_browser_backup_dir_mode: "0700"
 ucsc_genome_browser_backup_keep_days: 15
 
 # short API URLs, e.g. /list/ucscGenomes
@@ -129,9 +132,12 @@ A further timer backs up the user data: user accounts and saved sessions
 (`hgcentral`), custom tracks (`customTrash`) and the custom track files in the
 trash `ct/` directory. The genome assemblies are not backed up, as they can be
 downloaded again, nor are the big `hgcentral` tables that the software update
-reloads from UCSC. Backups are written to `ucsc_genome_browser_backup_dir` and
-kept for `ucsc_genome_browser_backup_keep_days` days. Point it to storage off
-the host. Set `ucsc_genome_browser_backup_enabled` to `false` to disable it.
+reloads from UCSC. Backups are written to `ucsc_genome_browser_backup_dir`
+(whose ownership and permissions can be adjusted via
+`ucsc_genome_browser_backup_dir_owner`, `ucsc_genome_browser_backup_dir_group`
+and `ucsc_genome_browser_backup_dir_mode`) and kept for
+`ucsc_genome_browser_backup_keep_days` days. Point it to storage off the host.
+Set `ucsc_genome_browser_backup_enabled` to `false` to disable it.
 To restore, run `zcat databases-<date>.sql.gz | mysql` and extract
 `ct-<date>.tar.gz` into the trash directory.
 
