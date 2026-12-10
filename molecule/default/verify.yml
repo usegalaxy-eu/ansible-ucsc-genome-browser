@@ -292,7 +292,7 @@
 
         - name: Load the uploaded custom track to record its usage
           ansible.builtin.uri:
-            url: "http://localhost/cgi-bin/hgTracks?db=hg38&hgsid={{ custom_track_hgsid }}"
+            url: "http://localhost/cgi-bin/hgTracks?db=hg38&hgsid={{ custom_track_hgsid }}&pix=1000"
             status_code: 200
           register: custom_track_view
 
