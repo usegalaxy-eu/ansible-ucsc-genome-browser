@@ -219,6 +219,8 @@
           ansible.builtin.file:
             path: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct"
             state: directory
+            owner: apache
+            group: apache
             mode: "0755"
 
         - name: Create an old backup
@@ -252,56 +254,99 @@
 
     - name: Ensure the custom track cleaner removes stale custom tracks
       become: true
+      vars:
+        custom_track_text: |
+          track name=molecule_custom_test description="molecule custom track test"
+          chr1 1000 2000 test_feature_1
       block:
         - name: Get custom track cleaner timer state
           ansible.builtin.systemd_service:
             name: ucsc-genome-browser-custom-track-cleaner.timer
           register: custom_track_clean_timer
 
-        - name: Ensure the custom track directory exists
-          ansible.builtin.file:
-            path: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct"
-            state: directory
-            mode: "0755"
+        - name: Upload a custom track through the Genome Browser API
+          ansible.builtin.uri:
+            url: http://localhost/cgi-bin/hgCustom
+            method: POST
+            body:
+              db: hg38
+              hgct_customText: "{{ custom_track_text }}"
+            body_format: form-urlencoded
+            return_content: true
+            status_code: 200
+          register: custom_track_upload
 
-        - name: Create a stale custom track file
-          ansible.builtin.file:
-            path: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct/molecule-stale-file"
-            state: touch
-            access_time: "202001010000.00"
-            modification_time: "202001010000.00"
+        - name: Extract the session ID from the custom track upload response
+          ansible.builtin.set_fact:
+            custom_track_hgsid: "{{ custom_track_upload.content | regex_search('hgsid=([0-9A-Za-z_]+)', '\\1') | first | default('') }}"
 
-        - name: Create a stale custom track table
+        - name: Load the uploaded custom track to record its usage
+          ansible.builtin.uri:
+            url: "http://localhost/cgi-bin/hgTracks?db=hg38&hgsid={{ custom_track_hgsid }}"
+            status_code: 200
+          register: custom_track_view
+
+        - name: Find the custom track table created by the upload
           ansible.builtin.command:
-            cmd: >-
-              mysql customTrash -e "CREATE TABLE molecule_stale_ct (id int);
-              INSERT INTO metaInfo VALUES ('molecule_stale_ct', 1, '2020-01-01 00:00:00')"
+            cmd: mysql -N customTrash -e "SELECT name FROM metaInfo WHERE name LIKE 't%'"
+          register: custom_track_table
+          changed_when: false
+
+        - name: Find the custom track file created by the upload
+          ansible.builtin.find:
+            paths: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct"
+            file_type: file
+          register: custom_track_files
+
+        - name: Record the custom track table and file names
+          ansible.builtin.set_fact:
+            tables: "{{ custom_track_table.stdout_lines | default([]) }}"
+            files: "{{ custom_track_files.files | map(attribute='path') | list }}"
+
+        - name: Assert the upload created one custom track table and file
+          ansible.builtin.assert:
+            that:
+              - custom_track_upload.status == 200
+              - custom_track_view.status == 200
+              - tables | length == 1
+              - files | length == 1
+            fail_msg: "Uploading a custom track via the API did not create exactly one custom track table and file."
+
+        - name: Age the custom track table and file beyond the cleanup threshold
+          ansible.builtin.command:
+            cmd: "{{ item.cmd }}"
           changed_when: true
+          loop:
+            - cmd: >-
+                mysql customTrash -e
+                "UPDATE metaInfo SET lastUse='2020-01-01 00:00:00' WHERE name='{{ tables[0] }}'"
+            - cmd: >-
+                touch -a -d "2020-01-01 00:00:00" {{ files[0] | quote }}
 
         - name: Run the custom track cleaner  # fails if `dbTrash` fails
           ansible.builtin.systemd_service:
             name: ucsc-genome-browser-custom-track-cleaner.service
             state: started
 
-        - name: Stat the stale custom track file
-          ansible.builtin.stat:
-            path: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct/molecule-stale-file"
-          register: stale_ct_file_stat
-
-        - name: Look up the stale custom track table
+        - name: Look up the custom track table after cleaning
           ansible.builtin.command:
-            cmd: mysql -N customTrash -e "SHOW TABLES LIKE 'molecule_stale_ct'"
-          register: stale_ct_table
+            cmd: "mysql -N customTrash -e \"SHOW TABLES LIKE '{{ tables[0] }}'\""
+          register: cleaned_table
           changed_when: false
 
-        - name: Assert the custom track cleaner is enabled and removed the stale file and table
+        - name: Stat the custom track file after cleaning
+          ansible.builtin.stat:
+            path: "{{ files[0] }}"
+          register: cleaned_file
+
+        - name: Assert the custom track cleaner is enabled and removed the stale table and file
           ansible.builtin.assert:
             that:
               - custom_track_clean_timer.status.UnitFileState == "enabled"
               - custom_track_clean_timer.status.ActiveState == "active"
-              - not stale_ct_file_stat.stat.exists
-              - stale_ct_table.stdout == ""
-            fail_msg: "The custom track cleaner timer is not active or it did not remove a stale file or table."
+              - not cleaned_file.stat.exists
+              - cleaned_table.stdout == ""
+            fail_msg: "The custom track cleaner timer is not active or it did not remove a stale custom track table or file."
 
     - name: Ensure the genome assembly update timer is disabled
       block:
