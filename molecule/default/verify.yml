@@ -316,7 +316,7 @@
     - name: Ensure the backup service backs up user data and removes old backups
       become: true
       vars:
-        backup_dir: /var/backups/ucsc-genome-browser
+        backup_dir: "{{ ucsc_genome_browser_backup_dir }}"
         custom_track_text: |
           track name=molecule_backup_test description="molecule backup test"
           chr1 1000 2000 test_feature_1
