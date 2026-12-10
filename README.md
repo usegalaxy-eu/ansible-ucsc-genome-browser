@@ -49,9 +49,6 @@ ucsc_genome_browser_backup_enabled: true
 ucsc_genome_browser_backup_schedule: daily
 ucsc_genome_browser_backup_script_path: /usr/local/bin/ucsc-genome-browser-backup
 ucsc_genome_browser_backup_dir: "{{ undef() }}"  # e.g. /var/backups/ucsc-genome-browser
-ucsc_genome_browser_backup_dir_owner: root
-ucsc_genome_browser_backup_dir_group: root
-ucsc_genome_browser_backup_dir_mode: "0700"
 ucsc_genome_browser_backup_keep_days: 15
 
 # short API URLs, e.g. /list/ucscGenomes
