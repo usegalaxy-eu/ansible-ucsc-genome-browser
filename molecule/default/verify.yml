@@ -284,6 +284,12 @@
           ansible.builtin.set_fact:
             custom_track_hgsid: "{{ custom_track_upload.content | regex_search('hgsid=([0-9A-Za-z_]+)', '\\1') | first | default('') }}"
 
+        - name: Assert the custom track upload returned a session ID
+          ansible.builtin.assert:
+            that:
+              - custom_track_hgsid | length > 0
+            fail_msg: "hgCustom did not return an hgsid. Response:\n{{ custom_track_upload.content }}"
+
         - name: Load the uploaded custom track to record its usage
           ansible.builtin.uri:
             url: "http://localhost/cgi-bin/hgTracks?db=hg38&hgsid={{ custom_track_hgsid }}"
