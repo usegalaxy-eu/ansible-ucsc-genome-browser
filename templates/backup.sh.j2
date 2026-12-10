@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Back up the UCSC Genome Browser user data: user accounts, sessions and custom tracks
 {% set apachedir = ucsc_genome_browser_setting_APACHEDIR %}
-{% set trashdir = ucsc_genome_browser_setting_TRASHDIR | replace('$APACHEDIR', apachedir) | regex_replace('/+$', '') %}
+{% set trashdir = ucsc_genome_browser_setting_TRASHDIR | replace('$APACHEDIR', apachedir) %}
 set -euo pipefail
 umask 077
 
-BACKUP_DIR="{{ ucsc_genome_browser_backup_dir | regex_replace('/+$', '') }}"
+BACKUP_DIR="{{ ucsc_genome_browser_backup_dir }}"
 TRASHDIR="{{ trashdir }}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 trap 'rm -f "$BACKUP_DIR/.databases.tmp" "$BACKUP_DIR/.ct.tmp"' EXIT
