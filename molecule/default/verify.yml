@@ -481,6 +481,35 @@
             that:
               - archived_ct_checksum.stdout == ct_test_file_checksum.stat.checksum
             fail_msg: "Archived custom track file checksum does not match."
+      always:
+        - name: Remove uploaded custom track file
+          ansible.builtin.file:
+            path: "{{ backup_ct_files[0] }}"
+            state: absent
+          when: backup_ct_files is defined and backup_ct_files | length > 0
+
+        - name: Remove uploaded custom track table and metadata
+          ansible.builtin.command:
+            cmd: >-
+              mysql customTrash -e
+              "DROP TABLE IF EXISTS `{{ backup_ct_tables[0] }}`;
+              DELETE FROM metaInfo WHERE name='{{ backup_ct_tables[0] }}';"
+          when: backup_ct_tables is defined and backup_ct_tables | length > 0
+          changed_when: true
+
+        - name: Find test files in backup directory
+          ansible.builtin.find:
+            paths: "{{ backup_dir }}"
+            hidden: true
+          register: backup_cleanup_files
+
+        - name: Wipe test backups so verify is idempotent across re-runs
+          ansible.builtin.file:
+            path: "{{ item.path }}"
+            state: absent
+          loop: "{{ backup_cleanup_files.files }}"
+          loop_control:
+            label: "{{ item.path | basename }}"
 
     - name: Ensure the genome assembly update timer is disabled
       block:
