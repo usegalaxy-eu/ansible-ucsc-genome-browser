@@ -3,6 +3,8 @@
   ansible.builtin.get_url:
     url: "{{ ucsc_genome_browser_dbtrash_url }}"
     dest: "{{ ucsc_genome_browser_dbtrash_path }}"
+    checksum: "{{ ucsc_genome_browser_dbtrash_checksum | default(omit, true) }}"
+    force: "{{ (ucsc_genome_browser_dbtrash_checksum | default('', true) | length) == 0 }}"
     owner: root
     group: root
     mode: "0755"
