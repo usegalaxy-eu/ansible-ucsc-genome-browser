@@ -3,9 +3,10 @@
   ansible.builtin.file:
     path: "{{ ucsc_genome_browser_backup_dir }}"
     state: directory
-    owner: root
-    group: root
-    mode: "0700"  # `hgcentral` holds password hashes
+    owner: "{{ ucsc_genome_browser_backup_dir_owner }}"
+    group: "{{ ucsc_genome_browser_backup_dir_group }}"
+    mode: "{{ ucsc_genome_browser_backup_dir_mode }}"  # `hgcentral` holds password hashes
+  when: ucsc_genome_browser_backup_enabled
 
 - name: Install UCSC Genome Browser backup script
   ansible.builtin.template:
