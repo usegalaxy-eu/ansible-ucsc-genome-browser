@@ -7,7 +7,7 @@ umask 077
 
 BACKUP_DIR="{{ ucsc_genome_browser_backup_dir | regex_replace('/+$', '') }}"
 TRASHDIR="{{ trashdir }}"
-STAMP="$(date +%Y%m%dT%H%M%S)"
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 trap 'rm -f "$BACKUP_DIR/.databases.tmp" "$BACKUP_DIR/.ct.tmp"' EXIT
 
 # skip the big tables that `cgiUpdate` reloads from UCSC's hgcentral.sql
