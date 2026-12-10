@@ -2,7 +2,7 @@
 - name: Install `dbTrash`, which expires custom track tables
   ansible.builtin.get_url:
     url: "{{ ucsc_genome_browser_dbtrash_url }}"
-    dest: /usr/local/bin/dbTrash
+    dest: "{{ ucsc_genome_browser_dbtrash_path }}"
     owner: root
     group: root
     mode: "0755"

@@ -8,5 +8,5 @@ After=mariadb.service
 Type=oneshot
 # connect with the custom track credentials from hg.conf
 Environment=HGDB_CONF={{ cgibindir }}/hg.conf HGDB_PROF=customTracks HGDB_SOCKET={{ ucsc_genome_browser_mysql_socket.stdout }}
-ExecStart=/bin/sh -ec 't=$$({{ ucsc_genome_browser_setting_MYSQL }} -NBe "SHOW TABLES LIKE '\''metaInfo'\''" customTrash); [ -z "$$t" ] || /usr/local/bin/dbTrash -age={{ ucsc_genome_browser_custom_tracks_clean_age }} -drop'
+ExecStart=/bin/sh -ec 't=$$({{ ucsc_genome_browser_setting_MYSQL }} -NBe "SHOW TABLES LIKE '\''metaInfo'\''" customTrash); [ -z "$$t" ] || {{ ucsc_genome_browser_dbtrash_path }} -age={{ ucsc_genome_browser_custom_tracks_clean_age }} -drop'
 ExecStart=/bin/sh -c '[ ! -d "{{ trashdir }}/ct" ] || /usr/bin/find -L "{{ trashdir }}/ct" -type f -amin +{{ ((ucsc_genome_browser_custom_tracks_clean_age | float) * 60) | int }} -delete'
