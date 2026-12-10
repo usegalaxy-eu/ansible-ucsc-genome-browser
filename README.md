@@ -138,8 +138,12 @@ reloads from UCSC. Backups are written to `ucsc_genome_browser_backup_dir`
 and `ucsc_genome_browser_backup_dir_mode`) and kept for
 `ucsc_genome_browser_backup_keep_days` days. Point it to storage off the host.
 Set `ucsc_genome_browser_backup_enabled` to `false` to disable it.
-To restore, run `zcat databases-<date>.sql.gz | mysql` and extract
-`ct-<date>.tar.gz` into the trash directory.
+To restore onto an installed instance, run
+`zcat databases-<date>.sql.gz | mysql` (if restoring onto an empty MariaDB
+instead, run `browserSetup.sh -b cgiUpdate` afterwards to repopulate the
+skipped `hgcentral` tables) and extract `ct-<date>.tar.gz` into the trash
+directory as `root` so `apache:apache` ownership is preserved (extracting
+merges into any existing `ct/` directory).
 
 The [REST API](https://genome.ucsc.edu/goldenPath/help/api.html) is served by
 the `hubApi` CGI program at `/cgi-bin/hubApi/`. The variable
