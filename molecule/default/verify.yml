@@ -252,6 +252,10 @@
               - "'molecule-old-backup' not in names"
             fail_msg: "The backup timer is not active, a backup is missing, or an old backup was not removed."
 
+    # TODO: shift test ordering (cleaner on empty state -> upload track ->
+    # backup -> age/clean) so trash/ct does not need to be pre-created;
+    # also guard the backup process against trash/ct not existing (it only
+    # exists once a custom track has been created)
     - name: Ensure the custom track cleaner removes stale custom tracks
       become: true
       vars:
