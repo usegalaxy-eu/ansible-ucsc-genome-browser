@@ -317,40 +317,170 @@
       become: true
       vars:
         backup_dir: /var/backups/ucsc-genome-browser
+        custom_track_text: |
+          track name=molecule_backup_test description="molecule backup test"
+          chr1 1000 2000 test_feature_1
       block:
         - name: Get backup timer state
           ansible.builtin.systemd_service:
             name: ucsc-genome-browser-backup.timer
           register: backup_timer
 
-        - name: Create an old backup
+        - name: Stat the backup directory
+          ansible.builtin.stat:
+            path: "{{ backup_dir }}"
+          register: backup_dir_stat
+
+        - name: Upload a custom track through the Genome Browser API
+          ansible.builtin.uri:
+            url: http://localhost/cgi-bin/hgCustom
+            method: POST
+            body:
+              db: hg38
+              hgct_customText: "{{ custom_track_text }}"
+            body_format: form-urlencoded
+            return_content: true
+            status_code: 200
+          register: backup_ct_upload
+
+        - name: Extract the session ID from the custom track upload response
+          ansible.builtin.set_fact:
+            backup_ct_hgsid: "{{ backup_ct_upload.content | regex_search('hgsid=([0-9A-Za-z_]+)', '\\1') | first | default('') }}"
+
+        - name: Assert the custom track upload returned a session ID
+          ansible.builtin.assert:
+            that:
+              - backup_ct_hgsid | length > 0
+            fail_msg: "hgCustom did not return an hgsid. Response:\n{{ backup_ct_upload.content }}"
+
+        - name: Load the uploaded custom track to record its usage
+          ansible.builtin.uri:
+            url: "http://localhost/cgi-bin/hgTracks?db=hg38&hgsid={{ backup_ct_hgsid }}&pix=1000"
+            status_code: 200
+          register: backup_ct_view
+
+        - name: Find the custom track table created by the upload
+          ansible.builtin.command:
+            cmd: mysql -N customTrash -e "SELECT name FROM metaInfo WHERE name LIKE 't%'"
+          register: backup_ct_table
+          changed_when: false
+
+        - name: Find the custom track file created by the upload
+          ansible.builtin.find:
+            paths: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct"
+            file_type: file
+          register: backup_ct_file_search
+
+        - name: Record the custom track table and file names
+          ansible.builtin.set_fact:
+            backup_ct_tables: "{{ backup_ct_table.stdout_lines | default([]) }}"
+            backup_ct_files: "{{ backup_ct_file_search.files | map(attribute='path') | list }}"
+
+        - name: Assert the upload created one custom track table and file
+          ansible.builtin.assert:
+            that:
+              - backup_ct_upload.status == 200
+              - backup_ct_view.status == 200
+              - backup_ct_tables | length == 1
+              - backup_ct_files | length == 1
+            fail_msg: "Uploading a custom track via the API did not create exactly one custom track table and file."
+
+        - name: Compute SHA-256 checksum of the uploaded custom track file
+          ansible.builtin.stat:
+            path: "{{ backup_ct_files[0] }}"
+            checksum_algorithm: sha256
+          register: ct_test_file_checksum
+
+        - name: Age the uploaded custom track file atime
           ansible.builtin.file:
-            path: "{{ backup_dir }}/molecule-old-backup"
+            path: "{{ backup_ct_files[0] }}"
+            state: touch
+            access_time: "202001010000.00"
+            modification_time: preserve
+
+        - name: Record uploaded custom track file atime before backup
+          ansible.builtin.stat:
+            path: "{{ backup_ct_files[0] }}"
+            get_checksum: false
+          register: ct_test_file_before
+
+        - name: Create old backups and an unrelated old file
+          ansible.builtin.file:
+            path: "{{ backup_dir }}/{{ item }}"
             state: touch
             access_time: "202001010000.00"
             modification_time: "202001010000.00"
+          loop:
+            - databases-20200101T000000Z.sql.gz
+            - ct-20200101T000000Z.tar.gz
+            - molecule-unrelated-file
 
         - name: Run the backup service
           ansible.builtin.systemd_service:
             name: ucsc-genome-browser-backup.service
             state: started
 
+        - name: Record uploaded custom track file atime after backup
+          ansible.builtin.stat:
+            path: "{{ backup_ct_files[0] }}"
+            get_checksum: false
+          register: ct_test_file_after
+
         - name: Find backups
           ansible.builtin.find:
             paths: "{{ backup_dir }}"
           register: backups
 
-        - name: Assert the backup timer is enabled and the backups were made
+        - name: Identify created backup archives
+          ansible.builtin.set_fact:
+            db_backups: "{{ backups.files | selectattr('path', 'search', '/databases-\\d{8}T\\d{6}Z\\.sql\\.gz$') | list }}"
+            ct_backups: "{{ backups.files | selectattr('path', 'search', '/ct-\\d{8}T\\d{6}Z\\.tar\\.gz$') | list }}"
+
+        - name: Assert backup directory permissions, timer state, retention, atime preservation, and archive metadata
           vars:
             names: "{{ backups.files | map(attribute='path') | map('basename') | list }}"
           ansible.builtin.assert:
             that:
+              - backup_dir_stat.stat.mode == "0700"
+              - backup_dir_stat.stat.pw_name == "root"
+              - backup_dir_stat.stat.gr_name == "root"
               - backup_timer.status.UnitFileState == "enabled"
               - backup_timer.status.ActiveState == "active"
-              - names | select('match', 'databases-.*\\.sql\\.gz$') | length == 1
-              - names | select('match', 'ct-.*\\.tar\\.gz$') | length == 1
-              - "'molecule-old-backup' not in names"
-            fail_msg: "The backup timer is not active, a backup is missing, or an old backup was not removed."
+              - db_backups | length == 1
+              - ct_backups | length == 1
+              - db_backups[0].mode == "0600"
+              - ct_backups[0].mode == "0600"
+              - db_backups[0].size > 0
+              - ct_backups[0].size > 0
+              - "'databases-20200101T000000Z.sql.gz' not in names"
+              - "'ct-20200101T000000Z.tar.gz' not in names"
+              - "'molecule-unrelated-file' in names"
+              - ct_test_file_after.stat.atime == ct_test_file_before.stat.atime
+            fail_msg: "Backup directory permissions, timer state, retention, atime preservation, or archive metadata check failed."
+
+        - name: Compute SHA-256 checksum of the archived custom track file
+          ansible.builtin.shell:
+            cmd: "set -o pipefail && tar -xOzf {{ ct_backups[0].path | quote }} {{ ('ct/' ~ (backup_ct_files[0] | basename)) | quote }} | sha256sum | awk '{print $1}'"
+            executable: /bin/bash
+          register: archived_ct_checksum
+          changed_when: false
+
+        - name: Verify the SQL dump decompresses cleanly and contains expected databases and custom track table
+          ansible.builtin.shell:
+            cmd: >-
+              set -o pipefail &&
+              dump=$(gzip -dc {{ db_backups[0].path | quote }}) &&
+              grep -q 'USE `hgcentral`' <<< "$dump" &&
+              grep -q 'USE `customTrash`' <<< "$dump" &&
+              grep -q {{ backup_ct_tables[0] | quote }} <<< "$dump"
+            executable: /bin/bash
+          changed_when: false
+
+        - name: Assert archived custom track file matches SHA-256 checksum
+          ansible.builtin.assert:
+            that:
+              - archived_ct_checksum.stdout == ct_test_file_checksum.stat.checksum
+            fail_msg: "Archived custom track file checksum does not match."
 
     - name: Ensure the genome assembly update timer is disabled
       block:
