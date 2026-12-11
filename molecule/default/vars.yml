@@ -23,6 +23,7 @@ ucsc_genome_browser_hg_conf_private_settings:
   login.cookieSalt: molecule-salt
 
 ucsc_genome_browser_bottleneck_enabled: true
+ucsc_genome_browser_bottleneck_version: 77c1a2959c646d1c57c01001aeaa3a82be31e1fb  # v505_branch.1; pinned for reproducible tests
 ucsc_genome_browser_bottleneck_except: ["192.0.2.1", "192.0.2.2"]
 
 ucsc_genome_browser_plausible_domain: genome-browser.example.org

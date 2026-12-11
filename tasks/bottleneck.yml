@@ -20,11 +20,42 @@
       changed_when: false
       failed_when: false
 
+    - name: Resolve bottleneck git ref to a commit SHA
+      ansible.builtin.command:
+        argv:
+          - git
+          - ls-remote
+          - "{{ ucsc_genome_browser_bottleneck_repo }}"
+          - "refs/heads/{{ ucsc_genome_browser_bottleneck_version }}"
+          - "refs/tags/{{ ucsc_genome_browser_bottleneck_version }}"
+          - "refs/tags/{{ ucsc_genome_browser_bottleneck_version }}^{}"
+      when:
+        - ucsc_genome_browser_bottleneck_binary.stat.exists
+        - ucsc_genome_browser_bottleneck_version is not match('^[0-9a-f]{40}$')
+      register: ucsc_genome_browser_bottleneck_remote_ref
+      changed_when: false
+      failed_when: >-
+        ucsc_genome_browser_bottleneck_remote_ref.rc != 0
+        or ucsc_genome_browser_bottleneck_remote_ref.stdout_lines | length == 0
+
+    - name: Set target bottleneck commit SHA
+      ansible.builtin.set_fact:
+        ucsc_genome_browser_bottleneck_target_sha: >-
+          {{
+            ucsc_genome_browser_bottleneck_version
+            if ucsc_genome_browser_bottleneck_version is match('^[0-9a-f]{40}$')
+            else (
+              (ucsc_genome_browser_bottleneck_remote_ref.stdout_lines | last).split()[0]
+              if (ucsc_genome_browser_bottleneck_remote_ref.stdout_lines | default([]) | length > 0)
+              else ''
+            )
+          }}
+
     - name: Build and install bottleneck
       # no upstream binary
       when: >-
         not ucsc_genome_browser_bottleneck_binary.stat.exists
-        or (ucsc_genome_browser_bottleneck_installed_version.stdout | default('') | trim) != ucsc_genome_browser_bottleneck_version
+        or (ucsc_genome_browser_bottleneck_installed_version.stdout | default('') | trim) != ucsc_genome_browser_bottleneck_target_sha
       vars:
         ucsc_genome_browser_kent_dir: "{{ ucsc_genome_browser_tmpdir.path }}/kent"
       block:
@@ -51,7 +82,7 @@
             repo: "{{ ucsc_genome_browser_bottleneck_repo }}"
             dest: "{{ ucsc_genome_browser_kent_dir }}"
             version: "{{ ucsc_genome_browser_bottleneck_version }}"
-            depth: 1
+            depth: "{{ omit if (ucsc_genome_browser_bottleneck_version is match('^[0-9a-f]{40}$')) else 1 }}"
             recursive: true
           register: ucsc_genome_browser_kent_clone
           changed_when: false  # cleaned up after installation
