@@ -402,6 +402,7 @@
           ansible.builtin.stat:
             path: "{{ backup_ct_files[0] }}"
             get_checksum: false
+            get_mime: false
           register: ct_test_file_before
 
         - name: Create old backups and an unrelated old file
@@ -424,6 +425,7 @@
           ansible.builtin.stat:
             path: "{{ backup_ct_files[0] }}"
             get_checksum: false
+            get_mime: false
           register: ct_test_file_after
 
         - name: Find backups
