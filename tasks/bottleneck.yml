@@ -141,18 +141,23 @@
         owner: root
         group: root
         mode: "0644"
+      register: ucsc_genome_browser_bottleneck_unit
       notify: Restart bottleneck
+
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: ucsc_genome_browser_bottleneck_unit.changed
 
     - name: Enable and start UCSC Genome Browser bottleneck server
       ansible.builtin.systemd_service:
         name: ucsc-genome-browser-bottleneck.service
         enabled: true
         state: started
-        daemon_reload: true
 
-# CGIs fail if bottleneck is configured but down
-- name: Restart UCSC Genome Browser bottleneck server if needed
-  ansible.builtin.meta: flush_handlers
+    # CGIs fail if bottleneck is configured but down
+    - name: Restart UCSC Genome Browser bottleneck server if needed
+      ansible.builtin.meta: flush_handlers
 
 - name: Point the UCSC Genome Browser at the bottleneck server
   community.general.ini_file:
