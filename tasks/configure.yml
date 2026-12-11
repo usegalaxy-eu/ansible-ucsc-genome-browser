@@ -55,8 +55,12 @@
   block:
     - name: Ensure `addJs` is not also set in `ucsc_genome_browser_hg_conf_settings`
       ansible.builtin.assert:
-        that: "'addJs' not in ucsc_genome_browser_hg_conf_settings"
-        fail_msg: "Plausible analytics needs the hg.conf `addJs` key for itself."
+        that:
+          - "'addJs' not in ucsc_genome_browser_hg_conf_settings"
+          - "'addJs' not in ucsc_genome_browser_hg_conf_private_settings"
+        fail_msg: >-
+          `addJs` is managed by the Plausible analytics tasks; configure it via
+          `ucsc_genome_browser_plausible_*` instead.
       when: plausible_enabled
 
     - name: Manage Plausible analytics script
