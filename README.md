@@ -178,10 +178,7 @@ to delay each client. UCSC publishes no binary, so the role builds it from
 `ucsc_genome_browser_bottleneck_repo` at
 `ucsc_genome_browser_bottleneck_version`
 (defaults to `master`; pin to a tag or commit SHA for reproducible builds) and
-runs it as a `systemd` service. Do not set `bottleneck.host`,
-`bottleneck.port`, or `bottleneck.except` in
-`ucsc_genome_browser_hg_conf_settings`, as the role manages them via the
-`ucsc_genome_browser_bottleneck_*` variables. Behind a reverse proxy, Apache
+runs it as a `systemd` service. Behind a reverse proxy, Apache
 must see the real client IPs (e.g. via `mod_remoteip`).
 
 Set `ucsc_genome_browser_plausible_domain` to count page views with
