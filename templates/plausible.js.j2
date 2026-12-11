@@ -33,9 +33,13 @@
         e.submitter && e.submitter.name === "hgta_doTopSubmit")
       plausible("File Download", { url: location.origin + location.pathname });
   });
-  document.addEventListener("click", function (e) {
+  function trackFileClick(e) {
+    if (e.type === "auxclick" && e.button !== 1) return;
     var a = e.target.closest && e.target.closest("a[href]");
-    if (a && a.origin === location.origin && /\.(gz|zip|2bit|fa|bb|bw|bam|bed|vcf|txt)$/i.test(a.pathname))
+    if (a && a.origin === location.origin &&
+        /\.(gz|zip|tar|bz2|xz|2bit|fa|fasta|fna|faa|bb|bw|bam|bai|cram|crai|bed|vcf|tbi|gff|gtf|maf|wig|hic|txt|tsv|csv|pdf|ps|svg)$/i.test(a.pathname))
       plausible("File Download", { url: location.origin + a.pathname });
-  });
+  }
+  document.addEventListener("click", trackFileClick);
+  document.addEventListener("auxclick", trackFileClick);
 })();
