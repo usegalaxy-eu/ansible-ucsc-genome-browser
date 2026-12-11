@@ -40,6 +40,7 @@ ucsc_genome_browser_api_short_urls_enabled: true
 
 # rate-limit hyperactive clients (bots/scrapers) with the bottleneck server
 ucsc_genome_browser_bottleneck_enabled: false
+ucsc_genome_browser_bottleneck_repo: https://github.com/ucscGenomeBrowser/kent.git
 ucsc_genome_browser_bottleneck_version: v505_branch.1  # kent git ref
 ucsc_genome_browser_bottleneck_path: /usr/local/bin/bottleneck
 ucsc_genome_browser_bottleneck_host: localhost

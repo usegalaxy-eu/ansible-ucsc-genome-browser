@@ -44,7 +44,7 @@
 
         - name: Clone the kent source tree
           ansible.builtin.git:
-            repo: https://github.com/ucscGenomeBrowser/kent.git
+            repo: "{{ ucsc_genome_browser_bottleneck_repo }}"
             dest: "{{ ucsc_genome_browser_kent_dir }}"
             version: "{{ ucsc_genome_browser_bottleneck_version }}"
             depth: 1
