@@ -17,8 +17,13 @@ plausible("pageview");
 
 // downloads: Table Browser output to a file, and links to files on this server
 document.addEventListener("submit", function (e) {
-  var file = e.target.elements && e.target.elements.hgta_outFileName;
-  if (file && file.value && e.submitter && e.submitter.name === "hgta_doTopSubmit")
+  var els = e.target.elements;
+  var file = els && els.hgta_outFileName;
+  var outType = els && els.hgta_outputType && els.hgta_outputType.value;
+  var external = (els && els.hgta_doGalaxy && els.hgta_doGalaxy.checked) ||
+                 (els && els.hgta_doGreat && els.hgta_doGreat.checked);
+  if (file && file.value.trim() && !external && outType !== "customTrack" && outType !== "hyperlinks" &&
+      e.submitter && e.submitter.name === "hgta_doTopSubmit")
     plausible("File Download", { url: location.origin + location.pathname });
 });
 document.addEventListener("click", function (e) {
