@@ -1,4 +1,5 @@
 // path only: UCSC URLs carry hgsid
+var warned = false;
 function plausible(name, props) {
   var payload = {
     n: name,
@@ -11,6 +12,11 @@ function plausible(name, props) {
     method: "POST",
     keepalive: true,
     body: JSON.stringify(payload)
+  }).catch(function () {
+    if (!warned) {
+      warned = true;
+      console.warn("Plausible analytics is disabled (request blocked or unreachable).");
+    }
   });
 }
 plausible("pageview");
