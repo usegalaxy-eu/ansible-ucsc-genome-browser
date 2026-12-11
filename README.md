@@ -40,6 +40,9 @@ ucsc_genome_browser_clean_schedule: daily
 ucsc_genome_browser_custom_tracks_clean_enabled: true
 ucsc_genome_browser_custom_tracks_clean_schedule: daily
 ucsc_genome_browser_custom_tracks_clean_age: 2880  # 120 days
+ucsc_genome_browser_dbtrash_url: https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64/dbTrash
+ucsc_genome_browser_dbtrash_checksum: "{{ undef() }}"  # e.g. "sha256:03324065300b652fdef59e514f8a44c76babb200b65e4bed0c65895d49aee1b5"
+ucsc_genome_browser_dbtrash_path: /usr/local/bin/dbTrash
 
 # user data (`hgcentral`, `customTrash`, trash `ct/`) is backed up by a systemd timer
 ucsc_genome_browser_backup_enabled: true
@@ -136,6 +139,11 @@ timer removes custom tracks unused for
 `ucsc_genome_browser_custom_tracks_clean_age` hours (default 120 days, so that
 saved sessions keep their custom tracks) using UCSC's `dbTrash`. Set
 `ucsc_genome_browser_custom_tracks_clean_enabled` to `false` to disable it.
+`dbTrash` is downloaded from `ucsc_genome_browser_dbtrash_url` to
+`ucsc_genome_browser_dbtrash_path`. The variable
+`ucsc_genome_browser_dbtrash_checksum` can be used to verify the integrity of
+the binary and avoid re-downloading it on every run; leave it blank to skip the
+verification.
 
 A further timer backs up the user data: user accounts and saved sessions
 (`hgcentral`), custom tracks (`customTrash`) and the custom track files in the
