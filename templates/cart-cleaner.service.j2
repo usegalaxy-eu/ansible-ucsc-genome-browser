@@ -1,0 +1,7 @@
+[Unit]
+Description=Delete old UCSC Genome Browser carts
+After=mariadb.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock /run/lock/ucsc-genome-browser-update.lock /usr/local/bin/ucsc-genome-browser-cart-cleaner

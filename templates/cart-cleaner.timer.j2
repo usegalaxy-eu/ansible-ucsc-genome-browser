@@ -1,0 +1,9 @@
+[Unit]
+Description=Periodically delete old UCSC Genome Browser carts
+
+[Timer]
+OnCalendar={{ ucsc_genome_browser_cart_clean_schedule }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target
