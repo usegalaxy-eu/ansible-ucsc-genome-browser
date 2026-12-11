@@ -1,4 +1,8 @@
 ---
+- name: Include tasks that install role dependencies
+  ansible.builtin.include_tasks:
+    file: dependencies.yml
+
 - name: Check if UCSC Genome Browser is already installed
   ansible.builtin.stat:
     path: "/usr/local/apache/cgiInstallComplete.flag"

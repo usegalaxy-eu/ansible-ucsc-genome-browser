@@ -83,3 +83,7 @@ ucsc_genome_browser_hg_conf_settings: {}
   # login.https: "on"  # the setup script sets this to "off", which breaks hgLogin over https
 ucsc_genome_browser_hg_conf_private_settings: {}  # secrets, written to hg.conf.private
   # login.cookieSalt: "{{ vault_ucsc_genome_browser_hg_conf_login_cookie_salt }}"
+
+ucsc_genome_browser_role_deps:
+  - "{{ 'git' if ucsc_genome_browser_bottleneck_enabled else '' }}"
+  - "{{ 'jq' if ucsc_genome_browser_assemblies == 'all' else '' }}"
