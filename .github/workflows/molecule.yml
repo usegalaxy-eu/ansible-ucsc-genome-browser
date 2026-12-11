@@ -10,6 +10,7 @@ on:
         options:
           - default
           - gbdbdir
+          - bottleneck
           # - wuhcor1  # requires more than ~40GB of disk space
 
 jobs:

@@ -40,7 +40,8 @@ ucsc_genome_browser_api_short_urls_enabled: true
 
 # rate-limit hyperactive clients (bots/scrapers) with the bottleneck server
 ucsc_genome_browser_bottleneck_enabled: false
-ucsc_genome_browser_bottleneck_version: v505_branch.1  # kent git ref
+ucsc_genome_browser_bottleneck_repo: https://github.com/ucscGenomeBrowser/kent.git
+ucsc_genome_browser_bottleneck_version: master  # kent git ref
 ucsc_genome_browser_bottleneck_path: /usr/local/bin/bottleneck
 ucsc_genome_browser_bottleneck_host: localhost
 ucsc_genome_browser_bottleneck_port: 17776
@@ -82,3 +83,7 @@ ucsc_genome_browser_hg_conf_settings: {}
   # login.https: "on"  # the setup script sets this to "off", which breaks hgLogin over https
 ucsc_genome_browser_hg_conf_private_settings: {}  # secrets, written to hg.conf.private
   # login.cookieSalt: "{{ vault_ucsc_genome_browser_hg_conf_login_cookie_salt }}"
+
+ucsc_genome_browser_role_deps:
+  - "{{ 'git' if ucsc_genome_browser_bottleneck_enabled else '' }}"
+  - "{{ 'jq' if ucsc_genome_browser_assemblies == 'all' else '' }}"
