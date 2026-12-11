@@ -1,4 +1,17 @@
 ---
+- name: Ensure bottleneck keys are not set in `ucsc_genome_browser_hg_conf_settings`
+  ansible.builtin.assert:
+    that:
+      - item not in ucsc_genome_browser_hg_conf_settings
+      - item not in ucsc_genome_browser_hg_conf_private_settings
+    fail_msg: >-
+      `{{ item }}` is managed by the bottleneck tasks; configure it via
+      `ucsc_genome_browser_bottleneck_*` instead.
+  loop:
+    - bottleneck.host
+    - bottleneck.port
+    - bottleneck.except
+
 - name: Set up the UCSC Genome Browser bottleneck server
   when: ucsc_genome_browser_bottleneck_enabled
   block:
