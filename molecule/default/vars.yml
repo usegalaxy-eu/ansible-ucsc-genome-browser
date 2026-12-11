@@ -15,6 +15,7 @@ ucsc_genome_browser_setting_CGIBINDIR: "{{ ucsc_genome_browser_setting_APACHEDIR
 # perform this kind of variable substitution. Without this setting, hg.conf
 # will not be patched.
 ucsc_genome_browser_setting_TRASHDIR: "{{ ucsc_genome_browser_setting_APACHEDIR }}/trash/"
+ucsc_genome_browser_setting_HTDOCDIR: "{{ ucsc_genome_browser_setting_APACHEDIR }}/htdocs/"
 
 ucsc_genome_browser_hg_conf_settings:
   # define at least one setting to ensure hg.conf is patched during testing
