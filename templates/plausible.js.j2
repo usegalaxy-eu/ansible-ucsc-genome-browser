@@ -1,25 +1,28 @@
 // path only: UCSC URLs carry hgsid
-function plausible(name, path) {
+function plausible(name, props) {
+  var payload = {
+    n: name,
+    d: {{ ucsc_genome_browser_plausible_domain | to_json }},
+    u: location.origin + location.pathname,
+    r: document.referrer.split(/[?#]/)[0] || null
+  };
+  if (props) payload.p = props;
   fetch({{ (ucsc_genome_browser_plausible_server ~ '/api/event') | to_json }}, {
     method: "POST",
     keepalive: true,
-    body: JSON.stringify({
-      n: name,
-      d: {{ ucsc_genome_browser_plausible_domain | to_json }},
-      u: location.origin + path,
-      r: document.referrer.split(/[?#]/)[0] || null
-    })
+    body: JSON.stringify(payload)
   });
 }
-plausible("pageview", location.pathname);
+plausible("pageview");
 
 // downloads: Table Browser output to a file, and links to files on this server
 document.addEventListener("submit", function (e) {
   var file = e.target.elements && e.target.elements.hgta_outFileName;
-  if (file && file.value && e.submitter && e.submitter.name === "hgta_doTopSubmit") plausible("File Download", location.pathname);
+  if (file && file.value && e.submitter && e.submitter.name === "hgta_doTopSubmit")
+    plausible("File Download", { url: location.origin + location.pathname });
 });
 document.addEventListener("click", function (e) {
   var a = e.target.closest && e.target.closest("a[href]");
   if (a && a.origin === location.origin && /\.(gz|zip|2bit|fa|bb|bw|bam|bed|vcf|txt)$/i.test(a.pathname))
-    plausible("File Download", a.pathname);
+    plausible("File Download", { url: location.origin + a.pathname });
 });
