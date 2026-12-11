@@ -337,13 +337,25 @@
           register: old_cart
           changed_when: false
 
-        - name: Assert the cart cleaner is enabled and removed the old cart
+        - name: Check that hardcoded UCSC emails were patched out of hgcentralTidy
+          ansible.builtin.command:
+            argv:
+              - grep
+              - -a
+              - cluster-admin@soe.ucsc.edu
+              - /usr/local/bin/hgcentralTidy
+          register: hgcentraltidy_ucsc_email
+          changed_when: false
+          failed_when: false
+
+        - name: Assert the cart cleaner is enabled, removed the old cart, and patched out UCSC emails
           ansible.builtin.assert:
             that:
               - cart_clean_timer.status.UnitFileState == "enabled"
               - cart_clean_timer.status.ActiveState == "active"
               - old_cart.stdout == "0"
-            fail_msg: "The cart cleaner timer is not active or it did not remove an old cart."
+              - hgcentraltidy_ucsc_email.rc != 0
+            fail_msg: "The cart cleaner timer is not active, did not remove an old cart, or still contains hardcoded UCSC emails."
 
     - name: Ensure the genome assembly update timer is disabled
       block:

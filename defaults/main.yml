@@ -26,10 +26,20 @@ ucsc_genome_browser_custom_tracks_clean_schedule: daily
 ucsc_genome_browser_custom_tracks_clean_age: 2880  # 120 days, keeps custom tracks in saved sessions
 ucsc_genome_browser_dbtrash_url: https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64.v479/dbTrash  # newer builds segfault
 
-# old carts (`hgcentral.userDb`, `sessionDb`) are deleted with the rules of UCSC's `hgcentralTidy`
+# old carts (`hgcentral.userDb`, `sessionDb`) are deleted with UCSC's `hgcentralTidy`
 ucsc_genome_browser_cart_clean_enabled: true
+ucsc_genome_browser_cart_clean_repo: https://github.com/ucscGenomeBrowser/kent.git
+ucsc_genome_browser_cart_clean_version: master  # kent git ref
+ucsc_genome_browser_cart_clean_path: /usr/local/bin/hgcentralTidy
 ucsc_genome_browser_cart_clean_schedule: daily
-ucsc_genome_browser_cart_clean_chunk_size: 10000  # rows per DELETE, by id
+ucsc_genome_browser_cart_clean_chunk_size: 1000  # rows per chunk (-chunkSize)
+ucsc_genome_browser_cart_clean_chunk_wait: 0  # sleep interval between chunks in seconds (-chunkWait)
+ucsc_genome_browser_cart_clean_squeal_size: 20  # warn when table size exceeds this in GB (-squealSize)
+ucsc_genome_browser_cart_clean_notify_emails: []  # emails for size warnings; empty disables email notifications
+ucsc_genome_browser_cart_clean_session_expire_days: 14  # delete sessionDb rows unused for this many days
+ucsc_genome_browser_cart_clean_session_robot_days: 2  # delete single-use sessionDb rows older than this many days
+ucsc_genome_browser_cart_clean_user_expire_days: 365  # delete userDb rows unused for this many days
+ucsc_genome_browser_cart_clean_user_robot_days: 7  # delete low-use (<7) userDb rows older than this many days
 
 # user data (`hgcentral`, `customTrash`, trash `ct/`) is backed up by a systemd timer
 ucsc_genome_browser_backup_enabled: true

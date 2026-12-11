@@ -123,9 +123,18 @@ saved sessions keep their custom tracks) using UCSC's `dbTrash`. Set
 `ucsc_genome_browser_custom_tracks_clean_enabled` to `false` to disable it.
 
 Every visitor gets a cart in `hgcentral.userDb` and `sessionDb`, so bots fill
-these tables quickly. A further timer deletes old carts with the rules of UCSC's
+these tables quickly. A further timer deletes old carts using UCSC's
 [`hgcentralTidy`](https://github.com/ucscGenomeBrowser/kent/blob/master/src/hg/hgcentralTidy/hgcentralTidy.c),
-for example carts used only once. Accounts and saved sessions are kept. Set
+for example carts used only once. Accounts and saved sessions are kept. UCSC
+publishes no binary, so the role builds it from the kent source at
+`ucsc_genome_browser_cart_clean_version`. Expiration thresholds can be
+customized via `ucsc_genome_browser_cart_clean_session_expire_days`,
+`ucsc_genome_browser_cart_clean_session_robot_days`,
+`ucsc_genome_browser_cart_clean_user_expire_days`, and
+`ucsc_genome_browser_cart_clean_user_robot_days`. Set
+`ucsc_genome_browser_cart_clean_notify_emails` to receive email warnings when
+table size exceeds `ucsc_genome_browser_cart_clean_squeal_size` GB (empty by
+default, disabling email notifications). Set
 `ucsc_genome_browser_cart_clean_enabled` to `false` to disable it.
 
 A further timer backs up the user data: user accounts and saved sessions

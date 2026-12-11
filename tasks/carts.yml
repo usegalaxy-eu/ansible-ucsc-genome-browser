@@ -1,11 +1,201 @@
 ---
-- name: Install UCSC Genome Browser cart cleanup script
-  ansible.builtin.template:
-    src: cart-cleaner.sh.j2
-    dest: /usr/local/bin/ucsc-genome-browser-cart-cleaner
-    owner: root
-    group: root
-    mode: "0700"
+- name: Build and install hgcentralTidy
+  when: ucsc_genome_browser_cart_clean_enabled
+  block:
+    - name: Check if hgcentralTidy is installed
+      ansible.builtin.stat:
+        path: "{{ ucsc_genome_browser_cart_clean_path }}"
+      register: ucsc_genome_browser_hgcentraltidy_binary
+
+    - name: Check which version of hgcentralTidy is installed
+      ansible.builtin.command:
+        argv:
+          - objcopy
+          - --dump-section
+          - .kent.commit=/dev/stdout
+          - "{{ ucsc_genome_browser_cart_clean_path }}"
+          - /dev/null
+      when: ucsc_genome_browser_hgcentraltidy_binary.stat.exists
+      register: ucsc_genome_browser_hgcentraltidy_installed_version
+      changed_when: false
+      failed_when: false
+
+    - name: Check which build config is compiled into hgcentralTidy
+      ansible.builtin.command:
+        argv:
+          - objcopy
+          - --dump-section
+          - .kent.config=/dev/stdout
+          - "{{ ucsc_genome_browser_cart_clean_path }}"
+          - /dev/null
+      when: ucsc_genome_browser_hgcentraltidy_binary.stat.exists
+      register: ucsc_genome_browser_hgcentraltidy_installed_config
+      changed_when: false
+      failed_when: false
+
+    - name: Resolve hgcentralTidy git ref to a commit SHA
+      ansible.builtin.command:
+        argv:
+          - git
+          - ls-remote
+          - "{{ ucsc_genome_browser_cart_clean_repo }}"
+          - "refs/heads/{{ ucsc_genome_browser_cart_clean_version }}"
+          - "refs/tags/{{ ucsc_genome_browser_cart_clean_version }}"
+          - "refs/tags/{{ ucsc_genome_browser_cart_clean_version }}^{}"
+      when:
+        - ucsc_genome_browser_hgcentraltidy_binary.stat.exists
+        - ucsc_genome_browser_cart_clean_version is not match('^[0-9a-f]{40}$')
+      register: ucsc_genome_browser_hgcentraltidy_remote_ref
+      changed_when: false
+      failed_when: >-
+        ucsc_genome_browser_hgcentraltidy_remote_ref.rc != 0
+        or ucsc_genome_browser_hgcentraltidy_remote_ref.stdout_lines | length == 0
+
+    - name: Set target hgcentralTidy commit SHA and build config
+      ansible.builtin.set_fact:
+        ucsc_genome_browser_hgcentraltidy_target_sha: >-
+          {{
+            ucsc_genome_browser_cart_clean_version
+            if ucsc_genome_browser_cart_clean_version is match('^[0-9a-f]{40}$')
+            else (
+              (ucsc_genome_browser_hgcentraltidy_remote_ref.stdout_lines | last).split()[0]
+              if (ucsc_genome_browser_hgcentraltidy_remote_ref.stdout_lines | default([]) | length > 0)
+              else ''
+            )
+          }}
+        ucsc_genome_browser_hgcentraltidy_target_config: >-
+          emails={{ ucsc_genome_browser_cart_clean_notify_emails | join(' ') }}
+          session_expire={{ ucsc_genome_browser_cart_clean_session_expire_days }}
+          session_robot={{ ucsc_genome_browser_cart_clean_session_robot_days }}
+          user_expire={{ ucsc_genome_browser_cart_clean_user_expire_days }}
+          user_robot={{ ucsc_genome_browser_cart_clean_user_robot_days }}
+
+    - name: Build and install hgcentralTidy from kent source
+      # no upstream binary
+      when: >-
+        not ucsc_genome_browser_hgcentraltidy_binary.stat.exists
+        or (ucsc_genome_browser_hgcentraltidy_installed_version.stdout | default('') | trim) != ucsc_genome_browser_hgcentraltidy_target_sha
+        or (ucsc_genome_browser_hgcentraltidy_installed_config.stdout | default('') | trim) != ucsc_genome_browser_hgcentraltidy_target_config
+      vars:
+        ucsc_genome_browser_kent_dir: "{{ ucsc_genome_browser_tmpdir.path }}/kent-hgcentralTidy"
+      block:
+        - name: Install packages required to build hgcentralTidy
+          ansible.builtin.package:
+            name:
+              - bzip2-devel
+              - freetype-devel
+              - gcc
+              - gcc-c++
+              - git
+              - libcurl-devel
+              - libpng-devel
+              - libuuid-devel
+              - make
+              - mariadb-connector-c-devel
+              - openssl-devel
+              - which
+              - xz-devel
+            state: present
+
+        - name: Clone the kent source tree for hgcentralTidy
+          ansible.builtin.git:
+            repo: "{{ ucsc_genome_browser_cart_clean_repo }}"
+            dest: "{{ ucsc_genome_browser_kent_dir }}"
+            version: "{{ ucsc_genome_browser_cart_clean_version }}"
+            depth: "{{ omit if (ucsc_genome_browser_cart_clean_version is match('^[0-9a-f]{40}$')) else 1 }}"
+            recursive: true
+          register: ucsc_genome_browser_hgcentraltidy_clone
+          changed_when: false  # cleaned up after installation
+
+        - name: Configure notification emails in hgcentralTidy.c
+          ansible.builtin.replace:
+            path: "{{ ucsc_genome_browser_kent_dir }}/src/hg/hgcentralTidy/hgcentralTidy.c"
+            regexp: 'char \*emailList = "[^"]*";'
+            replace: 'char *emailList = "{{ ucsc_genome_browser_cart_clean_notify_emails | join(" ") }}";'
+          changed_when: false  # cleaned up after installation
+
+        - name: Disable mail command in hgcentralTidy.c when email list is empty
+          ansible.builtin.replace:
+            path: "{{ ucsc_genome_browser_kent_dir }}/src/hg/hgcentralTidy/hgcentralTidy.c"
+            regexp: 'system\(cmdLine\);'
+            replace: "if (emailList[0] != '\\0') system(cmdLine);"
+          changed_when: false  # cleaned up after installation
+
+        - name: Configure expiration thresholds in hgcentralTidy.c
+          ansible.builtin.replace:
+            path: "{{ ucsc_genome_browser_kent_dir }}/src/hg/hgcentralTidy/hgcentralTidy.c"
+            regexp: "{{ item.regexp }}"
+            replace: "{{ item.replace }}"
+          loop:
+            - regexp: 'if \(daysAgoLastUse >= 14\)'
+              replace: 'if (daysAgoLastUse >= {{ ucsc_genome_browser_cart_clean_session_expire_days }})'
+            - regexp: 'firstUseAge = 14;'
+              replace: 'firstUseAge = {{ ucsc_genome_browser_cart_clean_session_expire_days }};'
+            - regexp: 'else if \(\(daysAgoFirstUse >= 2\) && useCount <= 1\)'
+              replace: 'else if ((daysAgoFirstUse >= {{ ucsc_genome_browser_cart_clean_session_robot_days }}) && useCount <= 1)'
+            - regexp: 'int robo1RangeStart = binaryIdSearch\(ids, totalRows, table, 2, FALSE\);'
+              replace: 'int robo1RangeStart = binaryIdSearch(ids, totalRows, table, {{ ucsc_genome_browser_cart_clean_session_robot_days }}, FALSE);'
+            - regexp: 'else if \(daysAgoLastUse >= 365\)'
+              replace: 'else if (daysAgoLastUse >= {{ ucsc_genome_browser_cart_clean_user_expire_days }})'
+            - regexp: 'firstUseAge = 365;'
+              replace: 'firstUseAge = {{ ucsc_genome_browser_cart_clean_user_expire_days }};'
+            - regexp: 'if \(\(daysAgoFirstUse >= 7\) && useCount < 7\)'
+              replace: 'if ((daysAgoFirstUse >= {{ ucsc_genome_browser_cart_clean_user_robot_days }}) && useCount < 7)'
+            - regexp: 'robo2RangeStart = binaryIdSearch\(ids, totalRows, table, 7, FALSE\);'
+              replace: 'robo2RangeStart = binaryIdSearch(ids, totalRows, table, {{ ucsc_genome_browser_cart_clean_user_robot_days }}, FALSE);'
+            - regexp: 'robo2RangeEnd\s*= binaryIdSearch\(ids, totalRows, table, 6, TRUE\);'
+              replace: 'robo2RangeEnd   = binaryIdSearch(ids, totalRows, table, {{ [ucsc_genome_browser_cart_clean_user_robot_days - 1, 0] | max }}, TRUE);'
+          changed_when: false  # cleaned up after installation
+
+        - name: Create temporary bin directory for hgcentralTidy build
+          ansible.builtin.file:
+            path: "{{ ucsc_genome_browser_kent_dir }}/bin"
+            state: directory
+            mode: "0755"
+          changed_when: false  # cleaned up after installation
+
+        - name: Build the kent top-level libraries for hgcentralTidy
+          community.general.make:
+            chdir: "{{ ucsc_genome_browser_kent_dir }}/src"
+            target: topLibs
+            jobs: "{{ ansible_facts['processor_vcpus'] | default(1) }}"
+          changed_when: false  # cleaned up after installation
+
+        - name: Build the kent hg library for hgcentralTidy
+          community.general.make:
+            chdir: "{{ ucsc_genome_browser_kent_dir }}/src"
+            target: hgLib
+            jobs: "{{ ansible_facts['processor_vcpus'] | default(1) }}"
+          changed_when: false  # cleaned up after installation
+
+        - name: Build hgcentralTidy
+          community.general.make:
+            chdir: "{{ ucsc_genome_browser_kent_dir }}/src/hg/hgcentralTidy"
+            params:
+              BINDIR: "{{ ucsc_genome_browser_kent_dir }}/bin"
+          changed_when: false  # cleaned up after installation
+
+        - name: Embed checked-out kent commit SHA and build config in hgcentralTidy binary
+          ansible.builtin.shell:
+            cmd: >-
+              printf '%s\n' {{ ucsc_genome_browser_hgcentraltidy_clone.after | quote }}
+              > {{ (ucsc_genome_browser_kent_dir ~ '/hgcentralTidy.commit') | quote }}
+              && printf '%s\n' {{ ucsc_genome_browser_hgcentraltidy_target_config | quote }}
+              > {{ (ucsc_genome_browser_kent_dir ~ '/hgcentralTidy.config') | quote }}
+              && objcopy
+              --add-section .kent.commit={{ (ucsc_genome_browser_kent_dir ~ '/hgcentralTidy.commit') | quote }}
+              --add-section .kent.config={{ (ucsc_genome_browser_kent_dir ~ '/hgcentralTidy.config') | quote }}
+              {{ (ucsc_genome_browser_kent_dir ~ '/bin/hgcentralTidy') | quote }}
+          changed_when: false  # cleaned up after installation
+
+        - name: Install hgcentralTidy
+          ansible.builtin.copy:
+            src: "{{ ucsc_genome_browser_kent_dir }}/bin/hgcentralTidy"
+            dest: "{{ ucsc_genome_browser_cart_clean_path }}"
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0755"
 
 - name: Install UCSC Genome Browser cart cleanup units
   ansible.builtin.template:
