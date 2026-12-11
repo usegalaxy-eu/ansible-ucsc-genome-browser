@@ -65,8 +65,8 @@ ucsc_genome_browser_bottleneck_penalty: 75  # ms per access
 ucsc_genome_browser_bottleneck_recovery: 10  # ms recovered per idle second
 ucsc_genome_browser_bottleneck_except: []  # never throttled
 
-# Plausible analytics, off when the domain is empty
-ucsc_genome_browser_plausible_domain: ""  # e.g. genome-browser.galaxyproject.eu
+# Plausible analytics
+ucsc_genome_browser_plausible_domain: "{{ undef() }}"  # e.g. genome-browser.galaxyproject.eu
 ucsc_genome_browser_plausible_server: https://plausible.galaxyproject.eu
 
 # ---- GLOBAL SETTINGS ----
