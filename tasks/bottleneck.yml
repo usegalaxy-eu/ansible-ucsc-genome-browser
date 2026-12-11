@@ -159,20 +159,18 @@
     path: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf"
     section: null  # hg.conf is a flat key=value file with no sections
     option: "{{ item.key }}"
-    value: "{{ item.value if ucsc_genome_browser_bottleneck_present else omit }}"
+    value: "{{ item.value if ucsc_genome_browser_bottleneck_enabled else omit }}"
     no_extra_spaces: true
-    state: "{{ 'present' if ucsc_genome_browser_bottleneck_present else 'absent' }}"
+    state: "{{ 'present' if (ucsc_genome_browser_bottleneck_enabled and item.value != omit) else 'absent' }}"
   loop:
     - key: bottleneck.host
       value: "{{ ucsc_genome_browser_bottleneck_host }}"
     - key: bottleneck.port
       value: "{{ ucsc_genome_browser_bottleneck_port }}"
     - key: bottleneck.except
-      value: "{{ ucsc_genome_browser_bottleneck_except | join(' ') }}"
+      value: "{{ ucsc_genome_browser_bottleneck_except | join(' ') or omit }}"
   loop_control:
     label: "{{ item.key }}"
-  vars:
-    ucsc_genome_browser_bottleneck_present: "{{ ucsc_genome_browser_bottleneck_enabled and item.value | string | length > 0 }}"
 
 - name: Stop UCSC Genome Browser bottleneck server
   when: not ucsc_genome_browser_bottleneck_enabled
