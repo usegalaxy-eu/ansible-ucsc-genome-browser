@@ -86,7 +86,7 @@
               - hg_conf_private_stat.stat.gr_name == "apache"
             fail_msg: "hg.conf.private has incorrect permissions."
 
-    - name: Ensure the Plausible analytics script is set up
+    - name: Ensure the Plausible analytics are enabled
       block:
         - name: Verify UCSC Genome Browser pages load the Plausible analytics script
           ansible.builtin.uri:
