@@ -7,7 +7,7 @@ function plausible(name, props) {
     r: document.referrer.split(/[?#]/)[0] || null
   };
   if (props) payload.p = props;
-  fetch({{ (ucsc_genome_browser_plausible_server ~ '/api/event') | to_json }}, {
+  fetch({{ (ucsc_genome_browser_plausible_server | regex_replace('/+$', '') ~ '/api/event') | to_json }}, {
     method: "POST",
     keepalive: true,
     body: JSON.stringify(payload)
