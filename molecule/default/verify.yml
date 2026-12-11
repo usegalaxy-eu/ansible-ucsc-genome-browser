@@ -86,19 +86,16 @@
               - hg_conf_private_stat.stat.gr_name == "apache"
             fail_msg: "hg.conf.private has incorrect permissions."
 
-    - name: Ensure the Plausible analytics script is set up
+    - name: Ensure the Plausible analytics are enabled
       block:
-        - name: Stat the Plausible analytics script
-          ansible.builtin.stat:
-            path: "{{ ucsc_genome_browser_setting_APACHEDIR }}/htdocs/js/plausible.js"
-          register: plausible_js_stat
-
-        - name: Assert the script exists and hg.conf loads it
-          ansible.builtin.assert:
-            that:
-              - plausible_js_stat.stat.exists
-              - hg_conf_decoded is search('^addJs=plausible.js$', multiline=True)
-            fail_msg: "plausible.js is missing or not loaded via `addJs` in hg.conf."
+        - name: Verify UCSC Genome Browser pages load the Plausible analytics script
+          ansible.builtin.uri:
+            url: http://localhost/cgi-bin/hgGateway
+            return_content: true
+          register: plausible_page_response
+          failed_when: >-
+            plausible_page_response.status != 200
+            or plausible_page_response.content is not search("(?i)<script[^>]+src=['\"][^'\"]*plausible\\.js")
 
     - name: Ensure API is served via short URLs, as on the public website
       block:

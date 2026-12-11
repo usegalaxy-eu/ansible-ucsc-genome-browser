@@ -1,4 +1,64 @@
 ---
+- name: Set up Plausible analytics
+  vars:
+    plausible_enabled: "{{ ucsc_genome_browser_plausible_domain is defined }}"
+  block:
+    - name: Deploy Plausible analytics script
+      ansible.builtin.template:
+        src: plausible.js.j2
+        dest: "{{ ucsc_genome_browser_setting_HTDOCDIR }}/js/plausible.js"
+        mode: "0644"
+      when: plausible_enabled
+
+    - name: Include Plausible analytics script in `addJs` settings
+      ansible.builtin.set_fact:
+        "{{ item.name }}": >-
+          {{
+            item.settings
+            | combine({
+                'addJs': (
+                  (item.settings.get('addJs', '') | string).split(',')
+                  | map('trim')
+                  | reject('equalto', '')
+                  | reject('equalto', 'plausible.js')
+                  | list
+                  + ['plausible.js']
+                ) | join(',')
+              })
+          }}
+      loop:
+        - name: ucsc_genome_browser_hg_conf_settings
+          settings: "{{ ucsc_genome_browser_hg_conf_settings }}"
+          apply: true
+        - name: ucsc_genome_browser_hg_conf_private_settings
+          settings: "{{ ucsc_genome_browser_hg_conf_private_settings }}"
+          apply: "{{ 'addJs' in ucsc_genome_browser_hg_conf_private_settings }}"
+      loop_control:
+        label: "{{ item.name }}"
+      no_log: "{{ item.name == 'ucsc_genome_browser_hg_conf_private_settings' }}"
+      when:
+        - plausible_enabled
+        - item.apply
+
+    - name: Remove Plausible analytics script from hg.conf
+      community.general.ini_file:
+        path: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf"
+        section: null
+        option: addJs
+        value: plausible.js
+        exclusive: false
+        no_extra_spaces: true
+        state: absent
+      when:
+        - not plausible_enabled
+        - "'addJs' not in ucsc_genome_browser_hg_conf_settings"
+
+    - name: Remove Plausible analytics script
+      ansible.builtin.file:
+        path: "{{ ucsc_genome_browser_setting_HTDOCDIR }}/js/plausible.js"
+        state: absent
+      when: not plausible_enabled
+
 - name: Apply UCSC Genome Browser hg.conf settings
   community.general.ini_file:
     path: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf"
@@ -48,36 +108,3 @@
     block: "{{ lookup('ansible.builtin.template', 'hubApi.conf.j2') }}"
     state: "{{ 'present' if ucsc_genome_browser_api_short_urls_enabled else 'absent' }}"
   notify: Reload Apache
-
-- name: Set up Plausible analytics
-  vars:
-    plausible_enabled: "{{ ucsc_genome_browser_plausible_domain | default('', true) | length > 0 }}"
-  block:
-    - name: Ensure `addJs` is not also set in `ucsc_genome_browser_hg_conf_settings`
-      ansible.builtin.assert:
-        that: "'addJs' not in ucsc_genome_browser_hg_conf_settings"
-        fail_msg: "Plausible analytics needs the hg.conf `addJs` key for itself."
-      when: plausible_enabled
-
-    - name: Manage Plausible analytics script
-      ansible.builtin.template:
-        src: plausible.js.j2
-        dest: "{{ ucsc_genome_browser_setting_HTDOCDIR | replace('$APACHEDIR', ucsc_genome_browser_setting_APACHEDIR) }}/js/plausible.js"
-        mode: "0644"
-      when: plausible_enabled
-
-    - name: Manage Plausible analytics script in hg.conf
-      community.general.ini_file:
-        path: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf"
-        section: null
-        option: addJs
-        value: plausible.js
-        exclusive: false  # leave other `addJs` values alone
-        no_extra_spaces: true
-        state: "{{ 'present' if plausible_enabled else 'absent' }}"
-
-    - name: Remove Plausible analytics script
-      ansible.builtin.file:
-        path: "{{ ucsc_genome_browser_setting_HTDOCDIR | replace('$APACHEDIR', ucsc_genome_browser_setting_APACHEDIR) }}/js/plausible.js"
-        state: absent
-      when: not plausible_enabled
