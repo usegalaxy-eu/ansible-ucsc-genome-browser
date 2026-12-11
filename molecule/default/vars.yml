@@ -7,6 +7,8 @@ ucsc_genome_browser_assemblies_env: "OS=linux MACH=x86_64"
 ucsc_genome_browser_dbtrash_url: https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64.v479/dbTrash  # newer builds segfault; pinned for reproducible tests
 ucsc_genome_browser_dbtrash_checksum: sha256:03324065300b652fdef59e514f8a44c76babb200b65e4bed0c65895d49aee1b5
 
+ucsc_genome_browser_backup_dir: /var/backups/ucsc-genome-browser
+
 ucsc_genome_browser_setting_APACHEDIR: /usr/local/apache/
 ucsc_genome_browser_setting_CGIBINDIR: "{{ ucsc_genome_browser_setting_APACHEDIR }}/cgi-bin/"
 # `CGIBINDIR=$APACHEDIR/cgi-bin` is the default value, but this role does not

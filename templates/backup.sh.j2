@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Back up the UCSC Genome Browser user data: user accounts, sessions and custom tracks
 {% set apachedir = ucsc_genome_browser_setting_APACHEDIR %}
-{% set trashdir = ucsc_genome_browser_setting_TRASHDIR | replace('$APACHEDIR', apachedir) | regex_replace('/+$', '') %}
+{% set trashdir = ucsc_genome_browser_setting_TRASHDIR | replace('$APACHEDIR', apachedir) %}
 set -euo pipefail
 umask 077
 
-BACKUP_DIR="{{ ucsc_genome_browser_backup_dir | regex_replace('/+$', '') }}"
+BACKUP_DIR="{{ ucsc_genome_browser_backup_dir }}"
 TRASHDIR="{{ trashdir }}"
-STAMP="$(date +%Y%m%dT%H%M%S)"
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+trap 'rm -f "$BACKUP_DIR/.databases.tmp" "$BACKUP_DIR/.ct.tmp"' EXIT
 
 # skip the big tables that `cgiUpdate` reloads from UCSC's hgcentral.sql
 mysqldump --databases hgcentral customTrash \
@@ -18,8 +19,15 @@ mv "$BACKUP_DIR/.databases.tmp" "$BACKUP_DIR/databases-$STAMP.sql.gz"
 
 # custom track pointer files
 if [ -d "$TRASHDIR/ct" ]; then
-    tar --atime-preserve=system -czf "$BACKUP_DIR/.ct.tmp" -C "$TRASHDIR" ct
+    tar_rc=0
+    tar --atime-preserve=system --warning=no-file-changed --warning=no-file-removed \
+        -czf "$BACKUP_DIR/.ct.tmp" -C "$TRASHDIR" ct || tar_rc=$?
+    if [ "$tar_rc" -gt 1 ]; then
+        exit "$tar_rc"
+    fi
     mv "$BACKUP_DIR/.ct.tmp" "$BACKUP_DIR/ct-$STAMP.tar.gz"
 fi
 
-find "$BACKUP_DIR" -maxdepth 1 -type f -mtime +{{ ucsc_genome_browser_backup_keep_days }} -delete
+find "$BACKUP_DIR" -maxdepth 1 -type f \
+    \( -name 'databases-*.sql.gz' -o -name 'ct-*.tar.gz' \) \
+    -mtime +{{ ucsc_genome_browser_backup_keep_days }} -delete
