@@ -47,6 +47,7 @@ ucsc_genome_browser_dbtrash_path: /usr/local/bin/dbTrash
 # old carts are deleted by a systemd timer
 ucsc_genome_browser_cart_clean_enabled: true
 ucsc_genome_browser_cart_clean_schedule: daily
+ucsc_genome_browser_cart_clean_script_path: /usr/local/bin/ucsc-genome-browser-cart-cleaner
 ucsc_genome_browser_cart_clean_chunk_size: 10000
 
 # user data (`hgcentral`, `customTrash`, trash `ct/`) is backed up by a systemd timer

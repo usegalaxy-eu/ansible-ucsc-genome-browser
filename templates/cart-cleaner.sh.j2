@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Delete old carts with the rules of UCSC's hgcentralTidy (kent src/hg/hgcentralTidy)
+# rules of UCSC's hgcentralTidy
 set -euo pipefail
 
+MYSQL="{{ ucsc_genome_browser_setting_MYSQL }}"
 CHUNK={{ ucsc_genome_browser_cart_clean_chunk_size }}
 
 clean() {
     local table=$1 rule=$2 id=0 max
-    max=$(mysql -NB hgcentral -e "SELECT COALESCE(MAX(id), 0) FROM $table")
+    max=$($MYSQL -NB hgcentral -e "SELECT COALESCE(MAX(id), 0) FROM $table")
     while [ "$id" -lt "$max" ]; do
-        mysql hgcentral -e "DELETE FROM $table WHERE id > $id AND id <= $((id + CHUNK))
+        $MYSQL hgcentral -e "DELETE FROM $table WHERE id > $id AND id <= $((id + CHUNK))
             AND lastUse < NOW() - INTERVAL 1 HOUR AND ($rule)"
         id=$((id + CHUNK))
     done
