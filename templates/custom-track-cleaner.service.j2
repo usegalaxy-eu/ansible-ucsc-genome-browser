@@ -1,6 +1,5 @@
-{% set apachedir = ucsc_genome_browser_setting_APACHEDIR %}
-{% set cgibindir = ucsc_genome_browser_setting_CGIBINDIR | replace('$APACHEDIR', apachedir) | regex_replace('/+$', '') %}
-{% set trashdir = ucsc_genome_browser_setting_TRASHDIR | replace('$APACHEDIR', apachedir) | regex_replace('/+$', '') %}
+{% set cgibindir = ucsc_genome_browser_setting_CGIBINDIR %}
+{% set trashdir = ucsc_genome_browser_setting_TRASHDIR %}
 [Unit]
 Description=Expire old UCSC Genome Browser custom tracks
 After=mariadb.service
@@ -9,5 +8,6 @@ After=mariadb.service
 Type=oneshot
 # connect with the custom track credentials from hg.conf
 Environment=HGDB_CONF={{ cgibindir }}/hg.conf HGDB_PROF=customTracks HGDB_SOCKET={{ ucsc_genome_browser_mysql_socket.stdout }}
-ExecStart=/usr/local/bin/dbTrash -age={{ ucsc_genome_browser_custom_tracks_clean_age }} -drop
-ExecStart=/usr/bin/find -L {{ trashdir }} -path "{{ trashdir }}/ct/*" -type f -amin +{{ ((ucsc_genome_browser_custom_tracks_clean_age | float) * 60) | int }} -delete
+# serialize against backups (which dump customTrash and archive trash/ct/) and updaters (which stop MariaDB)
+ExecStart=/usr/bin/flock /run/lock/ucsc-genome-browser-update.lock /bin/sh -ec 't=$$({{ ucsc_genome_browser_setting_MYSQL }} -NBe "SHOW TABLES LIKE '\''metaInfo'\''" customTrash); [ -z "$$t" ] || {{ ucsc_genome_browser_dbtrash_path }} -age={{ ucsc_genome_browser_custom_tracks_clean_age }} -drop'
+ExecStart=/usr/bin/flock /run/lock/ucsc-genome-browser-update.lock /bin/sh -c '[ ! -d "{{ trashdir }}/ct" ] || /usr/bin/find -L "{{ trashdir }}/ct" -type f -amin +{{ ((ucsc_genome_browser_custom_tracks_clean_age | float) * 60) | int }} -delete'

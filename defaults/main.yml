@@ -24,7 +24,9 @@ ucsc_genome_browser_clean_schedule: daily
 ucsc_genome_browser_custom_tracks_clean_enabled: true
 ucsc_genome_browser_custom_tracks_clean_schedule: daily
 ucsc_genome_browser_custom_tracks_clean_age: 2880  # 120 days, keeps custom tracks in saved sessions
-ucsc_genome_browser_dbtrash_url: https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64.v479/dbTrash  # newer builds segfault
+ucsc_genome_browser_dbtrash_url: https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64/dbTrash
+ucsc_genome_browser_dbtrash_checksum: "{{ undef() }}"
+ucsc_genome_browser_dbtrash_path: /usr/local/bin/dbTrash
 
 # old carts (`hgcentral.userDb`, `sessionDb`) are deleted with the rules of UCSC's `hgcentralTidy`
 ucsc_genome_browser_cart_clean_enabled: true
@@ -34,7 +36,8 @@ ucsc_genome_browser_cart_clean_chunk_size: 10000  # rows per DELETE, by id
 # user data (`hgcentral`, `customTrash`, trash `ct/`) is backed up by a systemd timer
 ucsc_genome_browser_backup_enabled: true
 ucsc_genome_browser_backup_schedule: daily
-ucsc_genome_browser_backup_dir: /var/backups/ucsc-genome-browser
+ucsc_genome_browser_backup_script_path: /usr/local/bin/ucsc-genome-browser-backup
+ucsc_genome_browser_backup_dir: "{{ undef(hint='No backup directory has been set') }}"  # e.g. /var/backups/ucsc-genome-browser
 ucsc_genome_browser_backup_keep_days: 15
 
 # short API URLs, e.g. /list/ucscGenomes
@@ -83,4 +86,4 @@ ucsc_genome_browser_setting_APTERR: "{{ undef() }}"
 ucsc_genome_browser_hg_conf_settings: {}
   # login.https: "on"  # the setup script sets this to "off", which breaks hgLogin over https
 ucsc_genome_browser_hg_conf_private_settings: {}  # secrets, written to hg.conf.private
-  # login.cookieSalt: "{{ vault_cookie_salt }}"
+  # login.cookieSalt: "{{ vault_ucsc_genome_browser_hg_conf_login_cookie_salt }}"

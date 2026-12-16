@@ -32,21 +32,59 @@
             fail_msg: "`/gbdb/` is not a directory. It should be a directory."
 
     - name: Ensure hg.conf settings have been applied
+      vars:
+        hg_conf_path: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf"
+        hg_conf_private_path: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf.private"
       block:
         - name: Read hg.conf file
           ansible.builtin.slurp:
-            src: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf"
+            src: "{{ hg_conf_path }}"
           register: hg_conf_slurp
+
+        - name: Read hg.conf.private file
+          become: true
+          ansible.builtin.slurp:
+            src: "{{ hg_conf_private_path }}"
+          register: hg_conf_private_slurp
 
         - name: Decode hg.conf content
           ansible.builtin.set_fact:
             hg_conf_decoded: "{{ hg_conf_slurp.content | b64decode }}"
+
+        - name: Decode hg.conf.private content
+          ansible.builtin.set_fact:
+            hg_conf_private_decoded: "{{ hg_conf_private_slurp.content | b64decode }}"
 
         - name: Assert hg.conf settings
           ansible.builtin.assert:
             that: "hg_conf_decoded is search('^{{ item.key }}={{ item.value }}$', multiline=True)"
             fail_msg: "One or more hg.conf settings are missing or incorrect."
           loop: "{{ ucsc_genome_browser_hg_conf_settings | dict2items }}"
+
+        - name: Assert hg.conf.private include is present
+          ansible.builtin.assert:
+            that: "hg_conf_decoded is search('^include hg.conf.private$', multiline=True)"
+            fail_msg: "Settings file hg.conf does not load hg.conf.private secrets file."
+          when: ucsc_genome_browser_hg_conf_private_settings | length > 0
+
+        - name: Assert hg.conf.private settings
+          ansible.builtin.assert:
+            that: "hg_conf_private_decoded is search('^{{ item.key }}={{ item.value }}$', multiline=True)"
+            fail_msg: "One or more hg.conf.private settings are missing or incorrect."
+          loop: "{{ ucsc_genome_browser_hg_conf_private_settings | dict2items }}"
+
+        - name: Stat hg.conf.private file
+          ansible.builtin.stat:
+            path: "{{ hg_conf_private_path }}"
+          register: hg_conf_private_stat
+
+        - name: Assert hg.conf.private file is readable only by Apache
+          ansible.builtin.assert:
+            that:
+              - hg_conf_private_stat.stat.mode == "0640"
+              - hg_conf_private_stat.stat.pw_name == "root"
+              - hg_conf_private_stat.stat.gr_name == "apache"
+            fail_msg: "hg.conf.private has incorrect permissions."
 
     - name: Ensure the Plausible analytics script is set up
       block:
@@ -61,28 +99,6 @@
               - plausible_js_stat.stat.exists
               - hg_conf_decoded is search('^addJs=plausible.js$', multiline=True)
             fail_msg: "plausible.js is missing or not loaded via `addJs` in hg.conf."
-
-    - name: Ensure private hg.conf settings have been applied
-      become: true
-      block:
-        - name: Read hg.conf.private file
-          ansible.builtin.slurp:
-            src: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf.private"
-          register: hg_conf_private_slurp
-
-        - name: Stat hg.conf.private file
-          ansible.builtin.stat:
-            path: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf.private"
-          register: hg_conf_private_stat
-
-        - name: Assert hg.conf.private is included, readable only by Apache and holds the settings
-          ansible.builtin.assert:
-            that:
-              - hg_conf_decoded is search('^include hg.conf.private$', multiline=True)
-              - hg_conf_private_stat.stat.mode == "0640"
-              - hg_conf_private_stat.stat.gr_name == "apache"
-              - (hg_conf_private_slurp.content | b64decode) == "login.cookieSalt=molecule-salt\n"
-            fail_msg: "hg.conf.private is missing, not included, or has wrong permissions or content."
 
     - name: Ensure API is served via short URLs, as on the public website
       block:
@@ -205,111 +221,315 @@
             that: not stale_file_stat.stat.exists
             fail_msg: "The trash cleaner did not remove a file older than one day."
 
-    - name: Ensure the backup service backs up user data and removes old backups
-      become: true
-      vars:
-        backup_dir: /var/backups/ucsc-genome-browser
-      block:
-        - name: Get backup timer state
-          ansible.builtin.systemd_service:
-            name: ucsc-genome-browser-backup.timer
-          register: backup_timer
-
-        - name: Ensure the custom track directory exists
-          ansible.builtin.file:
-            path: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct"
-            state: directory
-            mode: "0755"
-
-        - name: Create an old backup
-          ansible.builtin.file:
-            path: "{{ backup_dir }}/molecule-old-backup"
-            state: touch
-            access_time: "202001010000.00"
-            modification_time: "202001010000.00"
-
-        - name: Run the backup service  # fails if the dump fails
-          ansible.builtin.systemd_service:
-            name: ucsc-genome-browser-backup.service
-            state: started
-
-        - name: Find backups
-          ansible.builtin.find:
-            paths: "{{ backup_dir }}"
-          register: backups
-
-        - name: List the tables in the database backup
-          ansible.builtin.shell:
-            cmd: "zcat {{ backup_dir }}/databases-*.sql.gz | grep '^CREATE TABLE'"
-          register: backup_tables
-          changed_when: false
-
-        - name: Assert the backup timer is enabled and the backups were made
-          vars:
-            names: "{{ backups.files | map(attribute='path') | map('basename') | list }}"
-          ansible.builtin.assert:
-            that:
-              - backup_timer.status.UnitFileState == "enabled"
-              - backup_timer.status.ActiveState == "active"
-              - names | select('match', 'databases-.*\\.sql\\.gz$') | length == 1
-              - names | select('match', 'ct-.*\\.tar\\.gz$') | length == 1
-              - "'molecule-old-backup' not in names"
-              - "'`namedSessionDb`' in backup_tables.stdout"
-              - "'`userDb`' not in backup_tables.stdout"
-            fail_msg: "The backup timer is not active, a backup is missing, an old backup was not removed, or carts were backed up."
-
     - name: Ensure the custom track cleaner removes stale custom tracks
       become: true
+      vars:
+        custom_track_text: |
+          track name=molecule_custom_test description="molecule custom track test"
+          chr1 1000 2000 test_feature_1
       block:
         - name: Get custom track cleaner timer state
           ansible.builtin.systemd_service:
             name: ucsc-genome-browser-custom-track-cleaner.timer
           register: custom_track_clean_timer
 
-        - name: Ensure the custom track directory exists
-          ansible.builtin.file:
-            path: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct"
-            state: directory
-            mode: "0755"
+        - name: Run the custom track cleaner on an empty state
+          # tests missing metaInfo and trash/ct guards
+          ansible.builtin.systemd_service:
+            name: ucsc-genome-browser-custom-track-cleaner.service
+            state: started
 
-        - name: Create a stale custom track file
-          ansible.builtin.file:
-            path: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct/molecule-stale-file"
-            state: touch
-            access_time: "202001010000.00"
-            modification_time: "202001010000.00"
+        - name: Upload a custom track through the Genome Browser API
+          ansible.builtin.uri:
+            url: http://localhost/cgi-bin/hgCustom
+            method: POST
+            body:
+              db: hg38
+              hgct_customText: "{{ custom_track_text }}"
+            body_format: form-urlencoded
+            return_content: true
+            status_code: 200
+          register: custom_track_upload
 
-        - name: Create a stale custom track table
+        - name: Extract the session ID from the custom track upload response
+          ansible.builtin.set_fact:
+            custom_track_hgsid: "{{ custom_track_upload.content | regex_search('hgsid=([0-9A-Za-z_]+)', '\\1') | first | default('') }}"
+
+        - name: Assert the custom track upload returned a session ID
+          ansible.builtin.assert:
+            that:
+              - custom_track_hgsid | length > 0
+            fail_msg: "hgCustom did not return an hgsid. Response:\n{{ custom_track_upload.content }}"
+
+        - name: Load the uploaded custom track to record its usage
+          ansible.builtin.uri:
+            url: "http://localhost/cgi-bin/hgTracks?db=hg38&hgsid={{ custom_track_hgsid }}&pix=1000"
+            status_code: 200
+          register: custom_track_view
+
+        - name: Find the custom track table created by the upload
           ansible.builtin.command:
-            cmd: >-
-              mysql customTrash -e "CREATE TABLE molecule_stale_ct (id int);
-              INSERT INTO metaInfo VALUES ('molecule_stale_ct', 1, '2020-01-01 00:00:00')"
+            cmd: mysql -N customTrash -e "SELECT name FROM metaInfo WHERE name LIKE 't%'"
+          register: custom_track_table
+          changed_when: false
+
+        - name: Find the custom track file created by the upload
+          ansible.builtin.find:
+            paths: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct"
+            file_type: file
+          register: custom_track_files
+
+        - name: Record the custom track table and file names
+          ansible.builtin.set_fact:
+            tables: "{{ custom_track_table.stdout_lines | default([]) }}"
+            files: "{{ custom_track_files.files | map(attribute='path') | list }}"
+
+        - name: Assert the upload created one custom track table and file
+          ansible.builtin.assert:
+            that:
+              - custom_track_upload.status == 200
+              - custom_track_view.status == 200
+              - tables | length == 1
+              - files | length == 1
+            fail_msg: "Uploading a custom track via the API did not create exactly one custom track table and file."
+
+        - name: Age the custom track table and file beyond the cleanup threshold
+          ansible.builtin.command:
+            cmd: "{{ item.cmd }}"
           changed_when: true
+          loop:
+            - cmd: >-
+                mysql customTrash -e
+                "UPDATE metaInfo SET lastUse='2020-01-01 00:00:00' WHERE name='{{ tables[0] }}'"
+            - cmd: >-
+                touch -a -d "2020-01-01 00:00:00" {{ files[0] | quote }}
 
         - name: Run the custom track cleaner  # fails if `dbTrash` fails
           ansible.builtin.systemd_service:
             name: ucsc-genome-browser-custom-track-cleaner.service
             state: started
 
-        - name: Stat the stale custom track file
-          ansible.builtin.stat:
-            path: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct/molecule-stale-file"
-          register: stale_ct_file_stat
-
-        - name: Look up the stale custom track table
+        - name: Look up the custom track table after cleaning
           ansible.builtin.command:
-            cmd: mysql -N customTrash -e "SHOW TABLES LIKE 'molecule_stale_ct'"
-          register: stale_ct_table
+            cmd: "mysql -N customTrash -e \"SHOW TABLES LIKE '{{ tables[0] }}'\""
+          register: cleaned_table
           changed_when: false
 
-        - name: Assert the custom track cleaner is enabled and removed the stale file and table
+        - name: Stat the custom track file after cleaning
+          ansible.builtin.stat:
+            path: "{{ files[0] }}"
+          register: cleaned_file
+
+        - name: Assert the custom track cleaner is enabled and removed the stale table and file
           ansible.builtin.assert:
             that:
               - custom_track_clean_timer.status.UnitFileState == "enabled"
               - custom_track_clean_timer.status.ActiveState == "active"
-              - not stale_ct_file_stat.stat.exists
-              - stale_ct_table.stdout == ""
-            fail_msg: "The custom track cleaner timer is not active or it did not remove a stale file or table."
+              - not cleaned_file.stat.exists
+              - cleaned_table.stdout == ""
+            fail_msg: "The custom track cleaner timer is not active or it did not remove a stale custom track table or file."
+
+    - name: Ensure the backup service backs up user data and removes old backups
+      become: true
+      vars:
+        backup_dir: "{{ ucsc_genome_browser_backup_dir }}"
+        custom_track_text: |
+          track name=molecule_backup_test description="molecule backup test"
+          chr1 1000 2000 test_feature_1
+      block:
+        - name: Get backup timer state
+          ansible.builtin.systemd_service:
+            name: ucsc-genome-browser-backup.timer
+          register: backup_timer
+
+        - name: Stat the backup directory
+          ansible.builtin.stat:
+            path: "{{ backup_dir }}"
+          register: backup_dir_stat
+
+        - name: Upload a custom track through the Genome Browser API
+          ansible.builtin.uri:
+            url: http://localhost/cgi-bin/hgCustom
+            method: POST
+            body:
+              db: hg38
+              hgct_customText: "{{ custom_track_text }}"
+            body_format: form-urlencoded
+            return_content: true
+            status_code: 200
+          register: backup_ct_upload
+
+        - name: Extract the session ID from the custom track upload response
+          ansible.builtin.set_fact:
+            backup_ct_hgsid: "{{ backup_ct_upload.content | regex_search('hgsid=([0-9A-Za-z_]+)', '\\1') | first | default('') }}"
+
+        - name: Assert the custom track upload returned a session ID
+          ansible.builtin.assert:
+            that:
+              - backup_ct_hgsid | length > 0
+            fail_msg: "hgCustom did not return an hgsid. Response:\n{{ backup_ct_upload.content }}"
+
+        - name: Load the uploaded custom track to record its usage
+          ansible.builtin.uri:
+            url: "http://localhost/cgi-bin/hgTracks?db=hg38&hgsid={{ backup_ct_hgsid }}&pix=1000"
+            status_code: 200
+          register: backup_ct_view
+
+        - name: Find the custom track table created by the upload
+          ansible.builtin.command:
+            cmd: mysql -N customTrash -e "SELECT name FROM metaInfo WHERE name LIKE 't%'"
+          register: backup_ct_table
+          changed_when: false
+
+        - name: Find the custom track file created by the upload
+          ansible.builtin.find:
+            paths: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct"
+            file_type: file
+          register: backup_ct_file_search
+
+        - name: Record the custom track table and file names
+          ansible.builtin.set_fact:
+            backup_ct_tables: "{{ backup_ct_table.stdout_lines | default([]) }}"
+            backup_ct_files: "{{ backup_ct_file_search.files | map(attribute='path') | list }}"
+
+        - name: Assert the upload created one custom track table and file
+          ansible.builtin.assert:
+            that:
+              - backup_ct_upload.status == 200
+              - backup_ct_view.status == 200
+              - backup_ct_tables | length == 1
+              - backup_ct_files | length == 1
+            fail_msg: "Uploading a custom track via the API did not create exactly one custom track table and file."
+
+        - name: Compute SHA-256 checksum of the uploaded custom track file
+          ansible.builtin.stat:
+            path: "{{ backup_ct_files[0] }}"
+            checksum_algorithm: sha256
+          register: ct_test_file_checksum
+
+        - name: Age the uploaded custom track file atime
+          ansible.builtin.file:
+            path: "{{ backup_ct_files[0] }}"
+            state: touch
+            access_time: "202001010000.00"
+            modification_time: preserve
+
+        - name: Record uploaded custom track file atime before backup
+          ansible.builtin.stat:
+            path: "{{ backup_ct_files[0] }}"
+            get_checksum: false
+            get_mime: false
+          register: ct_test_file_before
+
+        - name: Create old backups and an unrelated old file
+          ansible.builtin.file:
+            path: "{{ backup_dir }}/{{ item }}"
+            state: touch
+            access_time: "202001010000.00"
+            modification_time: "202001010000.00"
+          loop:
+            - databases-20200101T000000Z.sql.gz
+            - ct-20200101T000000Z.tar.gz
+            - molecule-unrelated-file
+
+        - name: Run the backup service
+          ansible.builtin.systemd_service:
+            name: ucsc-genome-browser-backup.service
+            state: started
+
+        - name: Record uploaded custom track file atime after backup
+          ansible.builtin.stat:
+            path: "{{ backup_ct_files[0] }}"
+            get_checksum: false
+            get_mime: false
+          register: ct_test_file_after
+
+        - name: Find backups
+          ansible.builtin.find:
+            paths: "{{ backup_dir }}"
+          register: backups
+
+        - name: Identify created backup archives
+          ansible.builtin.set_fact:
+            db_backups: "{{ backups.files | selectattr('path', 'search', '/databases-\\d{8}T\\d{6}Z\\.sql\\.gz$') | list }}"
+            ct_backups: "{{ backups.files | selectattr('path', 'search', '/ct-\\d{8}T\\d{6}Z\\.tar\\.gz$') | list }}"
+
+        - name: Assert backup directory permissions, timer state, retention, atime preservation, and archive metadata
+          vars:
+            names: "{{ backups.files | map(attribute='path') | map('basename') | list }}"
+          ansible.builtin.assert:
+            that:
+              - backup_dir_stat.stat.mode == "0700"
+              - backup_dir_stat.stat.pw_name == "root"
+              - backup_dir_stat.stat.gr_name == "root"
+              - backup_timer.status.UnitFileState == "enabled"
+              - backup_timer.status.ActiveState == "active"
+              - db_backups | length == 1
+              - ct_backups | length == 1
+              - db_backups[0].mode == "0600"
+              - ct_backups[0].mode == "0600"
+              - db_backups[0].size > 0
+              - ct_backups[0].size > 0
+              - "'databases-20200101T000000Z.sql.gz' not in names"
+              - "'ct-20200101T000000Z.tar.gz' not in names"
+              - "'molecule-unrelated-file' in names"
+              - ct_test_file_after.stat.atime == ct_test_file_before.stat.atime
+            fail_msg: "Backup directory permissions, timer state, retention, atime preservation, or archive metadata check failed."
+
+        - name: Compute SHA-256 checksum of the archived custom track file
+          ansible.builtin.shell:
+            cmd: "set -o pipefail && tar -xOzf {{ ct_backups[0].path | quote }} {{ ('ct/' ~ (backup_ct_files[0] | basename)) | quote }} | sha256sum | awk '{print $1}'"
+            executable: /bin/bash
+          register: archived_ct_checksum
+          changed_when: false
+
+        - name: Verify the SQL dump decompresses cleanly and contains expected databases and tables, but no carts
+          ansible.builtin.shell:
+            cmd: >-
+              set -o pipefail &&
+              dump=$(gzip -dc {{ db_backups[0].path | quote }}) &&
+              grep -q 'USE `hgcentral`' <<< "$dump" &&
+              grep -q 'USE `customTrash`' <<< "$dump" &&
+              grep -q {{ backup_ct_tables[0] | quote }} <<< "$dump" &&
+              grep -q 'CREATE TABLE `namedSessionDb`' <<< "$dump" &&
+              ! grep -q 'CREATE TABLE `userDb`' <<< "$dump"
+            executable: /bin/bash
+          changed_when: false
+
+        - name: Assert archived custom track file matches SHA-256 checksum
+          ansible.builtin.assert:
+            that:
+              - archived_ct_checksum.stdout == ct_test_file_checksum.stat.checksum
+            fail_msg: "Archived custom track file checksum does not match."
+      always:
+        - name: Remove uploaded custom track file
+          ansible.builtin.file:
+            path: "{{ backup_ct_files[0] }}"
+            state: absent
+          when: backup_ct_files is defined and backup_ct_files | length > 0
+
+        - name: Remove uploaded custom track table and metadata
+          ansible.builtin.command:
+            cmd: >-
+              mysql customTrash -e
+              "DROP TABLE IF EXISTS `{{ backup_ct_tables[0] }}`;
+              DELETE FROM metaInfo WHERE name='{{ backup_ct_tables[0] }}';"
+          when: backup_ct_tables is defined and backup_ct_tables | length > 0
+          changed_when: true
+
+        - name: Find test files in backup directory
+          ansible.builtin.find:
+            paths: "{{ backup_dir }}"
+            hidden: true
+          register: backup_cleanup_files
+
+        - name: Wipe test backups so verify is idempotent across re-runs
+          ansible.builtin.file:
+            path: "{{ item.path }}"
+            state: absent
+          loop: "{{ backup_cleanup_files.files }}"
+          loop_control:
+            label: "{{ item.path | basename }}"
 
     - name: Ensure the cart cleaner removes old carts
       become: true

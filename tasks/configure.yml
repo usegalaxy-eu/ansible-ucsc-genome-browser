@@ -12,9 +12,11 @@
     label: "{{ item.key }}"
 
 - name: Apply UCSC Genome Browser private hg.conf settings
-  when: ucsc_genome_browser_hg_conf_private_settings | length > 0
+  vars:
+    ucsc_genome_browser_hg_conf_private_settings_enabled: "{{ ucsc_genome_browser_hg_conf_private_settings | length > 0 }}"
   block:
     - name: Write hg.conf.private
+      when: ucsc_genome_browser_hg_conf_private_settings_enabled
       ansible.builtin.copy:
         dest: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf.private"
         content: |
@@ -26,10 +28,17 @@
         mode: "0640"
       no_log: true
 
+    - name: Delete hg.conf.private file
+      when: not ucsc_genome_browser_hg_conf_private_settings_enabled
+      ansible.builtin.file:
+        path: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf.private"
+        state: absent
+
     - name: Include hg.conf.private in hg.conf
       ansible.builtin.lineinfile:
         path: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf"
         line: include hg.conf.private
+        state: "{{ 'present' if ucsc_genome_browser_hg_conf_private_settings_enabled else 'absent' }}"
 
 - name: Serve the UCSC Genome Browser API also via short URLs
   ansible.builtin.blockinfile:

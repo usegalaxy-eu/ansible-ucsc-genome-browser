@@ -40,6 +40,9 @@ ucsc_genome_browser_clean_schedule: daily
 ucsc_genome_browser_custom_tracks_clean_enabled: true
 ucsc_genome_browser_custom_tracks_clean_schedule: daily
 ucsc_genome_browser_custom_tracks_clean_age: 2880  # 120 days
+ucsc_genome_browser_dbtrash_url: https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64/dbTrash
+ucsc_genome_browser_dbtrash_checksum: "{{ undef() }}"  # e.g. "sha256:03324065300b652fdef59e514f8a44c76babb200b65e4bed0c65895d49aee1b5"
+ucsc_genome_browser_dbtrash_path: /usr/local/bin/dbTrash
 
 # old carts are deleted by a systemd timer
 ucsc_genome_browser_cart_clean_enabled: true
@@ -49,7 +52,8 @@ ucsc_genome_browser_cart_clean_chunk_size: 10000
 # user data (`hgcentral`, `customTrash`, trash `ct/`) is backed up by a systemd timer
 ucsc_genome_browser_backup_enabled: true
 ucsc_genome_browser_backup_schedule: daily
-ucsc_genome_browser_backup_dir: /var/backups/ucsc-genome-browser
+ucsc_genome_browser_backup_script_path: /usr/local/bin/ucsc-genome-browser-backup
+ucsc_genome_browser_backup_dir: "{{ undef() }}"  # e.g. /var/backups/ucsc-genome-browser
 ucsc_genome_browser_backup_keep_days: 15
 
 # short API URLs, e.g. /list/ucscGenomes
@@ -69,6 +73,22 @@ ucsc_genome_browser_bottleneck_except: []  # never throttled
 # Plausible analytics, off when the domain is empty
 ucsc_genome_browser_plausible_domain: ""  # e.g. genome-browser.galaxyproject.eu
 ucsc_genome_browser_plausible_server: https://plausible.galaxyproject.eu
+
+# ---- GLOBAL SETTINGS ----
+# Your setting is not listed here? Don't worry, they are just placeholders!
+# This role will automatically pick up any setting starting with
+# "ucsc_genome_browser_setting_" supported by the UCSC Genome Browser
+# installation script. Any undefined settings will use the default value from
+# the installation script.
+ucsc_genome_browser_setting_APACHEDIR: "{{ undef() }}"
+ucsc_genome_browser_setting_HTDOCDIR: "{{ undef() }}"
+...
+ucsc_genome_browser_setting_APTERR: "{{ undef() }}"
+# ---- END GLOBAL SETTINGS ----
+ucsc_genome_browser_hg_conf_settings: {}
+  # login.https: "on"  # the setup script sets this to "off", which breaks hgLogin over https
+ucsc_genome_browser_hg_conf_private_settings: {}  # secrets, written to hg.conf.private
+  # login.cookieSalt: "{{ vault_ucsc_genome_browser_hg_conf_login_cookie_salt }}"
 ```
 
 Use `ucsc_genome_browser_setup_script` to pin the installer script to a
@@ -78,6 +98,10 @@ integrity of the script; leave it blank to skip the verification. The
 setup script is installed to `ucsc_genome_browser_setup_script_path`. After
 the setup is complete, the script is still called on a schedule to execute
 recurrent upkeep jobs.
+
+The installer script hardcodes a few global settings (e.g. `APACHEDIR`,
+`MYSQLUSER`). This role allows customizing such settings via the
+`ucsc_genome_browser_setting_*` variables.
 
 The UCSC Genome Browser can operate in two modes: online and offline. In
 online mode, data is loaded from UCSC when not present locally. In offline
@@ -121,6 +145,11 @@ timer removes custom tracks unused for
 `ucsc_genome_browser_custom_tracks_clean_age` hours (default 120 days, so that
 saved sessions keep their custom tracks) using UCSC's `dbTrash`. Set
 `ucsc_genome_browser_custom_tracks_clean_enabled` to `false` to disable it.
+`dbTrash` is downloaded from `ucsc_genome_browser_dbtrash_url` to
+`ucsc_genome_browser_dbtrash_path`. The variable
+`ucsc_genome_browser_dbtrash_checksum` can be used to verify the integrity of
+the binary and avoid re-downloading it on every run; leave it blank to skip the
+verification.
 
 Every visitor gets a cart in `hgcentral.userDb` and `sessionDb`, so bots fill
 these tables quickly. A further timer deletes old carts with the rules of UCSC's
@@ -133,11 +162,18 @@ A further timer backs up the user data: user accounts and saved sessions
 trash `ct/` directory. The genome assemblies are not backed up, as they can be
 downloaded again, nor are carts and the big `hgcentral` tables that the
 software update reloads from UCSC. Backups are written to
-`ucsc_genome_browser_backup_dir` and kept for
+`ucsc_genome_browser_backup_dir` (whose ownership and permissions can be
+adjusted via
+`ucsc_genome_browser_backup_dir_owner`, `ucsc_genome_browser_backup_dir_group`
+and `ucsc_genome_browser_backup_dir_mode`) and kept for
 `ucsc_genome_browser_backup_keep_days` days. Point it to storage off the host.
 Set `ucsc_genome_browser_backup_enabled` to `false` to disable it.
-To restore, run `zcat databases-<date>.sql.gz | mysql` and extract
-`ct-<date>.tar.gz` into the trash directory.
+To restore onto an installed instance, run
+`zcat databases-<date>.sql.gz | mysql` (if restoring onto an empty MariaDB
+instead, run `browserSetup.sh -b cgiUpdate` afterwards to repopulate the
+skipped `hgcentral` tables) and extract `ct-<date>.tar.gz` into the trash
+directory as `root` so `apache:apache` ownership is preserved (extracting
+merges into any existing `ct/` directory).
 
 The [REST API](https://genome.ucsc.edu/goldenPath/help/api.html) is served by
 the `hubApi` CGI program at `/cgi-bin/hubApi/`. The variable
@@ -146,22 +182,6 @@ short URLs for the API via Apache rewrite rules, so that the API endpoints
 `/list`, `/getData`, `/findGenome` and `/search` are also served at `/` and
 cross-origin requests are allowed. For example, with short URLs enabled,
 `/list/ucscGenomes` answers the same as `/cgi-bin/hubApi/list/ucscGenomes`.
-
-Settings in `ucsc_genome_browser_hg_conf_private_settings` (empty by default)
-are written to `hg.conf.private`, which only Apache can read, and included
-from `hg.conf`. Use it for secrets. For example, to enable
-[OAuth login](https://genome.ucsc.edu/goldenPath/help/mirrorManual.html) with
-GitHub (redirect URI `https://<host>/cgi-bin/hgLogin`):
-
-```yaml
-ucsc_genome_browser_hg_conf_settings:
-  login.https: "on"
-  login.oauth.providers: github
-  login.oauth.github.clientId: Ov23xxxxxxxx
-ucsc_genome_browser_hg_conf_private_settings:
-  login.cookieSalt: "{{ vault_login_cookie_salt }}"  # long random string
-  login.oauth.github.clientSecret: "{{ vault_github_client_secret }}"
-```
 
 Set `ucsc_genome_browser_bottleneck_enabled` to `true` to rate-limit hyperactive
 clients (bots, scrapers) with `bottleneck`, a daemon that the CGIs ask how long
@@ -176,6 +196,15 @@ The role adds a small script via the hg.conf `addJs` key, which sends only the
 URL path, never the query string. Downloads (Table Browser output files and
 file links) are sent as `File Download` events. Static pages such as the help
 pages are not counted.
+
+The UCSC Genome Browser web CGI binaries and command-line utilities are
+configured via the hg.conf configuration file (INI format). Use the
+`ucsc_genome_browser_hg_conf_settings` mapping to manage the keys and values of
+the configuration file.
+
+Settings defined in `ucsc_genome_browser_hg_conf_private_settings` are written
+to another file `hg.conf.private`, which only Apache can read, and loaded via
+an `include` statement in `hg.conf`. Use it **for secrets**.
 
 ## Dependencies
 
