@@ -16,6 +16,33 @@
             that: ucsc_genome_browser_installation_flag.stat.exists
             fail_msg: "UCSC Genome Browser installation flag not found. Installation may have failed."
 
+    - name: Ensure the backup was restored on install
+      become: true
+      block:
+        - name: Look up the restored session
+          ansible.builtin.command:
+            cmd: mysql -N hgcentral -e "SELECT sessionName FROM namedSessionDb WHERE userName='molecule'"
+          register: restored_session
+          changed_when: false
+
+        - name: Stat the restored custom track file
+          ansible.builtin.stat:
+            path: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct/molecule-restored"
+          register: restored_ct_file
+
+        - name: Assert the session and custom track file were restored
+          ansible.builtin.assert:
+            that:
+              - restored_session.stdout == "restored"
+              - restored_ct_file.stat.exists
+              - restored_ct_file.stat.pw_name == "apache"
+            fail_msg: "The backup was not restored on install."
+
+        - name: Remove the restored custom track file
+          ansible.builtin.file:
+            path: "{{ ucsc_genome_browser_setting_TRASHDIR }}/ct/molecule-restored"
+            state: absent
+
     - name: Ensure `/gbdb/` is a directory
       # "Work around `GBDBDIR` setting being ignored by the installation script" should have been skipped
       block:
