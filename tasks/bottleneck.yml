@@ -1,26 +1,74 @@
 ---
+- name: Ensure bottleneck keys are not set in `ucsc_genome_browser_hg_conf_settings`
+  ansible.builtin.assert:
+    that:
+      - item not in ucsc_genome_browser_hg_conf_settings
+      - item not in ucsc_genome_browser_hg_conf_private_settings
+    fail_msg: >-
+      `{{ item }}` is managed by the bottleneck tasks; configure it via
+      `ucsc_genome_browser_bottleneck_*` instead.
+  loop:
+    - bottleneck.host
+    - bottleneck.port
+    - bottleneck.except
+
 - name: Set up the UCSC Genome Browser bottleneck server
   when: ucsc_genome_browser_bottleneck_enabled
-  vars:
-    ucsc_genome_browser_bottleneck_version_file: /usr/local/share/ucsc-genome-browser/bottleneck.version
   block:
-    - name: Check which version of bottleneck is installed
-      ansible.builtin.slurp:
-        src: "{{ ucsc_genome_browser_bottleneck_version_file }}"
-      register: ucsc_genome_browser_bottleneck_installed_version
-      failed_when: false
-
     - name: Check if bottleneck is installed
       ansible.builtin.stat:
         path: "{{ ucsc_genome_browser_bottleneck_path }}"
       register: ucsc_genome_browser_bottleneck_binary
 
+    - name: Check which version of bottleneck is installed
+      ansible.builtin.command:
+        argv:
+          - objcopy
+          - --dump-section
+          - .kent.commit=/dev/stdout
+          - "{{ ucsc_genome_browser_bottleneck_path }}"
+          - /dev/null
+      when: ucsc_genome_browser_bottleneck_binary.stat.exists
+      register: ucsc_genome_browser_bottleneck_installed_version
+      changed_when: false
+      failed_when: false
+
+    - name: Resolve bottleneck git ref to a commit SHA
+      ansible.builtin.command:
+        argv:
+          - git
+          - ls-remote
+          - "{{ ucsc_genome_browser_bottleneck_repo }}"
+          - "refs/heads/{{ ucsc_genome_browser_bottleneck_version }}"
+          - "refs/tags/{{ ucsc_genome_browser_bottleneck_version }}"
+          - "refs/tags/{{ ucsc_genome_browser_bottleneck_version }}^{}"
+      when:
+        - ucsc_genome_browser_bottleneck_binary.stat.exists
+        - ucsc_genome_browser_bottleneck_version is not match('^[0-9a-f]{40}$')
+      register: ucsc_genome_browser_bottleneck_remote_ref
+      changed_when: false
+      failed_when: >-
+        ucsc_genome_browser_bottleneck_remote_ref.rc != 0
+        or ucsc_genome_browser_bottleneck_remote_ref.stdout_lines | length == 0
+
+    - name: Set target bottleneck commit SHA
+      ansible.builtin.set_fact:
+        ucsc_genome_browser_bottleneck_target_sha: >-
+          {{
+            ucsc_genome_browser_bottleneck_version
+            if ucsc_genome_browser_bottleneck_version is match('^[0-9a-f]{40}$')
+            else (
+              (ucsc_genome_browser_bottleneck_remote_ref.stdout_lines | last).split()[0]
+              if (ucsc_genome_browser_bottleneck_remote_ref.stdout_lines | default([]) | length > 0)
+              else ''
+            )
+          }}
+
     - name: Build and install bottleneck
       # no upstream binary
       when: >-
         not ucsc_genome_browser_bottleneck_binary.stat.exists
-        or ucsc_genome_browser_bottleneck_installed_version.content is not defined
-        or (ucsc_genome_browser_bottleneck_installed_version.content | b64decode | trim) != ucsc_genome_browser_bottleneck_version
+        or (ucsc_genome_browser_bottleneck_installed_version.stdout | default('') | trim) != ucsc_genome_browser_bottleneck_target_sha
       vars:
         ucsc_genome_browser_kent_dir: "{{ ucsc_genome_browser_tmpdir.path }}/kent"
       block:
@@ -44,11 +92,12 @@
 
         - name: Clone the kent source tree
           ansible.builtin.git:
-            repo: https://github.com/ucscGenomeBrowser/kent.git
+            repo: "{{ ucsc_genome_browser_bottleneck_repo }}"
             dest: "{{ ucsc_genome_browser_kent_dir }}"
             version: "{{ ucsc_genome_browser_bottleneck_version }}"
-            depth: 1
+            depth: "{{ omit if (ucsc_genome_browser_bottleneck_version is match('^[0-9a-f]{40}$')) else 1 }}"
             recursive: true
+          register: ucsc_genome_browser_kent_clone
           changed_when: false  # cleaned up after installation
 
         - name: Build the kent libraries
@@ -65,6 +114,16 @@
               DESTBINDIR: "{{ ucsc_genome_browser_kent_dir }}/bin"
           changed_when: false  # cleaned up after installation
 
+        - name: Embed checked-out kent commit SHA in bottleneck binary
+          ansible.builtin.shell:
+            cmd: >-
+              printf '%s\n' {{ ucsc_genome_browser_kent_clone.after | quote }}
+              > {{ (ucsc_genome_browser_kent_dir ~ '/bottleneck.commit') | quote }}
+              && objcopy --add-section
+              .kent.commit={{ (ucsc_genome_browser_kent_dir ~ '/bottleneck.commit') | quote }}
+              {{ (ucsc_genome_browser_kent_dir ~ '/bin/bottleneck') | quote }}
+          changed_when: false  # cleaned up after installation
+
         - name: Install bottleneck
           ansible.builtin.copy:
             src: "{{ ucsc_genome_browser_kent_dir }}/bin/bottleneck"
@@ -75,22 +134,6 @@
             mode: "0755"
           notify: Restart bottleneck
 
-        - name: Create directory for the bottleneck version file
-          ansible.builtin.file:
-            path: "{{ ucsc_genome_browser_bottleneck_version_file | dirname }}"
-            state: directory
-            owner: root
-            group: root
-            mode: "0755"
-
-        - name: Record which version of bottleneck is installed
-          ansible.builtin.copy:
-            content: "{{ ucsc_genome_browser_bottleneck_version }}\n"
-            dest: "{{ ucsc_genome_browser_bottleneck_version_file }}"
-            owner: root
-            group: root
-            mode: "0644"
-
     - name: Install UCSC Genome Browser bottleneck unit
       ansible.builtin.template:
         src: bottleneck.service.j2
@@ -98,38 +141,41 @@
         owner: root
         group: root
         mode: "0644"
+      register: ucsc_genome_browser_bottleneck_unit
       notify: Restart bottleneck
+
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: ucsc_genome_browser_bottleneck_unit.changed
 
     - name: Enable and start UCSC Genome Browser bottleneck server
       ansible.builtin.systemd_service:
         name: ucsc-genome-browser-bottleneck.service
         enabled: true
         state: started
-        daemon_reload: true
 
-# CGIs fail if bottleneck is configured but down
-- name: Restart UCSC Genome Browser bottleneck server if needed
-  ansible.builtin.meta: flush_handlers
+    # CGIs fail if bottleneck is configured but down
+    - name: Restart UCSC Genome Browser bottleneck server if needed
+      ansible.builtin.meta: flush_handlers
 
 - name: Point the UCSC Genome Browser at the bottleneck server
   community.general.ini_file:
     path: "{{ ucsc_genome_browser_setting_CGIBINDIR }}/hg.conf"
     section: null  # hg.conf is a flat key=value file with no sections
     option: "{{ item.key }}"
-    value: "{{ item.value if ucsc_genome_browser_bottleneck_present else omit }}"
+    value: "{{ item.value if ucsc_genome_browser_bottleneck_enabled else omit }}"
     no_extra_spaces: true
-    state: "{{ 'present' if ucsc_genome_browser_bottleneck_present else 'absent' }}"
+    state: "{{ 'present' if (ucsc_genome_browser_bottleneck_enabled and item.value != omit) else 'absent' }}"
   loop:
     - key: bottleneck.host
       value: "{{ ucsc_genome_browser_bottleneck_host }}"
     - key: bottleneck.port
       value: "{{ ucsc_genome_browser_bottleneck_port }}"
     - key: bottleneck.except
-      value: "{{ ucsc_genome_browser_bottleneck_except | join(' ') }}"
+      value: "{{ ucsc_genome_browser_bottleneck_except | join(' ') or omit }}"
   loop_control:
     label: "{{ item.key }}"
-  vars:
-    ucsc_genome_browser_bottleneck_present: "{{ ucsc_genome_browser_bottleneck_enabled and item.value | string | length > 0 }}"
 
 - name: Stop UCSC Genome Browser bottleneck server
   when: not ucsc_genome_browser_bottleneck_enabled

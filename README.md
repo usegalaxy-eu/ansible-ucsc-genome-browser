@@ -56,7 +56,8 @@ ucsc_genome_browser_api_short_urls_enabled: true
 
 # rate-limit hyperactive clients (bots/scrapers) with the bottleneck server
 ucsc_genome_browser_bottleneck_enabled: false
-ucsc_genome_browser_bottleneck_version: v505_branch.1  # kent git ref
+ucsc_genome_browser_bottleneck_repo: https://github.com/ucscGenomeBrowser/kent.git
+ucsc_genome_browser_bottleneck_version: master  # kent git ref
 ucsc_genome_browser_bottleneck_path: /usr/local/bin/bottleneck
 ucsc_genome_browser_bottleneck_host: localhost
 ucsc_genome_browser_bottleneck_port: 17776
@@ -173,10 +174,12 @@ cross-origin requests are allowed. For example, with short URLs enabled,
 
 Set `ucsc_genome_browser_bottleneck_enabled` to `true` to rate-limit hyperactive
 clients (bots, scrapers) with `bottleneck`, a daemon that the CGIs ask how long
-to delay each client. UCSC publishes no binary, so the role builds it from the
-kent source at `ucsc_genome_browser_bottleneck_version` and runs it as a
-`systemd` service. Behind a reverse proxy, Apache must see the real client IPs
-(e.g. via `mod_remoteip`).
+to delay each client. UCSC publishes no binary, so the role builds it from
+`ucsc_genome_browser_bottleneck_repo` at
+`ucsc_genome_browser_bottleneck_version`
+(defaults to `master`; pin to a tag or commit SHA for reproducible builds) and
+runs it as a `systemd` service. Behind a reverse proxy, Apache
+must see the real client IPs (e.g. via `mod_remoteip`).
 
 Set `ucsc_genome_browser_plausible_domain` to count page views with
 [Plausible](https://plausible.io/) at `ucsc_genome_browser_plausible_server`.

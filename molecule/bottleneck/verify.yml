@@ -1,0 +1,37 @@
+# Isolated from the `default` scenario because aggressive bottleneck throttling
+# settings would interfere with other CGI tests.
+---
+- name: Ensure UCSC Genome Browser bottleneck server is working
+  hosts: all
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Ensure the bottleneck server is running and throttles CGI requests
+      block:
+        - name: Get bottleneck service state
+          ansible.builtin.systemd_service:
+            name: ucsc-genome-browser-bottleneck.service
+          register: bottleneck_service
+
+        - name: Assert the bottleneck service is enabled and running
+          ansible.builtin.assert:
+            that:
+              - bottleneck_service.status.UnitFileState == "enabled"
+              - bottleneck_service.status.ActiveState == "active"
+            fail_msg: "The bottleneck service is not enabled and active."
+
+        - name: Send initial CGI request
+          ansible.builtin.uri:
+            url: http://127.0.0.1/cgi-bin/hubApi/list/ucscGenomes
+            status_code: 200
+
+        - name: Send second CGI request and expect throttling
+          ansible.builtin.uri:
+            url: http://127.0.0.1/cgi-bin/hubApi/list/ucscGenomes
+            status_code: 429
+      always:
+        - name: Restart bottleneck server to clear in-memory delays for idempotent re-runs
+          become: true
+          ansible.builtin.systemd_service:
+            name: ucsc-genome-browser-bottleneck.service
+            state: restarted

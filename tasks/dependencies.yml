@@ -1,0 +1,8 @@
+---
+- name: Install UCSC Genome Browser role dependencies
+  vars:
+    ucsc_genome_browser_role_deps_filtered: "{{ ucsc_genome_browser_role_deps | default([], true) | select | list }}"
+  ansible.builtin.package:
+    name: "{{ ucsc_genome_browser_role_deps_filtered }}"
+    state: present
+  when: ucsc_genome_browser_role_deps_filtered | length > 0

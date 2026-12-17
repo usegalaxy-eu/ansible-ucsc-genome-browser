@@ -2,12 +2,8 @@
 - name: Get list of all genome assemblies
   when: ucsc_genome_browser_assemblies == "all"
   block:
-    - name: Ensure `jq` is installed
-      ansible.builtin.package:
-        name: jq
-        state: present
-
     - name: Get list of all genome assemblies from UCSC Genome Browser API
+      # `jq` is installed by `dependencies.yml`
       ansible.builtin.shell:
         cmd: "curl -L 'https://api.genome.ucsc.edu/list/ucscGenomes' | jq -r '.ucscGenomes | keys'"
       changed_when: false
