@@ -28,6 +28,14 @@
       ansible.builtin.include_tasks:
         file: configure.yml
 
+    - name: Include tasks that restore user data from backups
+      ansible.builtin.include_tasks:
+        file: restore.yml
+      when:
+        - not ucsc_genome_browser_installed
+        - ucsc_genome_browser_restore_enabled
+        - ucsc_genome_browser_backup_dir is defined
+
     - name: Include tasks that set up software updates
       ansible.builtin.include_tasks:
         file: cgi-update.yml

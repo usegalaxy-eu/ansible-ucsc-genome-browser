@@ -50,6 +50,7 @@ ucsc_genome_browser_backup_schedule: daily
 ucsc_genome_browser_backup_script_path: /usr/local/bin/ucsc-genome-browser-backup
 ucsc_genome_browser_backup_dir: "{{ undef() }}"  # e.g. /var/backups/ucsc-genome-browser
 ucsc_genome_browser_backup_keep_days: 15
+ucsc_genome_browser_restore_enabled: true
 
 # short API URLs, e.g. /list/ucscGenomes
 ucsc_genome_browser_api_short_urls_enabled: true
@@ -163,6 +164,10 @@ instead, run `browserSetup.sh -b cgiUpdate` afterwards to repopulate the
 skipped `hgcentral` tables) and extract `ct-<date>.tar.gz` into the trash
 directory as `root` so `apache:apache` ownership is preserved (extracting
 merges into any existing `ct/` directory).
+
+On a first-time install, the role restores the newest backup found in
+`ucsc_genome_browser_backup_dir`, if any. Set
+`ucsc_genome_browser_restore_enabled` to `false` to install without restoring.
 
 The [REST API](https://genome.ucsc.edu/goldenPath/help/api.html) is served by
 the `hubApi` CGI program at `/cgi-bin/hubApi/`. The variable
