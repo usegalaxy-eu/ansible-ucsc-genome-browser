@@ -152,8 +152,10 @@ saved sessions keep their custom tracks) using UCSC's `dbTrash`. Set
 the binary and avoid re-downloading it on every run; leave it blank to skip the
 verification.
 
-Every visitor gets a cart in `hgcentral.userDb` and `sessionDb`, so bots fill
-these tables quickly. A further timer deletes old carts with the rules of UCSC's
+Every visitor gets a cart that tracks their session state and settings. Carts
+are stored in `hgcentral.userDb` and `sessionDb`. Bots, which do not preserve
+their identity, fill these tables quickly. A further timer deletes old carts
+with the rules of UCSC's
 [`hgcentralTidy`](https://github.com/ucscGenomeBrowser/kent/blob/master/src/hg/hgcentralTidy/hgcentralTidy.c),
 for example carts used only once. Accounts and saved sessions are kept. Set
 `ucsc_genome_browser_cart_clean_enabled` to `false` to disable it.
