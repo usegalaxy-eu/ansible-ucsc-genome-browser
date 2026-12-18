@@ -28,7 +28,7 @@ ucsc_genome_browser_dbtrash_url: https://hgdownload.soe.ucsc.edu/admin/exe/linux
 ucsc_genome_browser_dbtrash_checksum: "{{ undef() }}"
 ucsc_genome_browser_dbtrash_path: /usr/local/bin/dbTrash
 
-# old carts (`hgcentral.userDb`, `sessionDb`) are deleted with the rules of UCSC's `hgcentralTidy`
+# old carts (`hgcentral.userDb`, `sessionDb`) are deleted with the rules of UCSC's `hgcentralTidy` by a systemd timer
 ucsc_genome_browser_cart_clean_enabled: true
 ucsc_genome_browser_cart_clean_schedule: daily
 ucsc_genome_browser_cart_clean_script_path: /usr/local/bin/ucsc-genome-browser-cart-cleaner
