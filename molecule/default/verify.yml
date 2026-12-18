@@ -480,14 +480,16 @@
           register: archived_ct_checksum
           changed_when: false
 
-        - name: Verify the SQL dump decompresses cleanly and contains expected databases and custom track table
+        - name: Verify the SQL dump decompresses cleanly and contains expected databases and tables, but no carts
           ansible.builtin.shell:
             cmd: >-
               set -o pipefail &&
               dump=$(gzip -dc {{ db_backups[0].path | quote }}) &&
               grep -q 'USE `hgcentral`' <<< "$dump" &&
               grep -q 'USE `customTrash`' <<< "$dump" &&
-              grep -q {{ backup_ct_tables[0] | quote }} <<< "$dump"
+              grep -q {{ backup_ct_tables[0] | quote }} <<< "$dump" &&
+              grep -q 'CREATE TABLE `namedSessionDb`' <<< "$dump" &&
+              ! grep -q 'CREATE TABLE `userDb`' <<< "$dump"
             executable: /bin/bash
           changed_when: false
 
@@ -525,6 +527,58 @@
           loop: "{{ backup_cleanup_files.files }}"
           loop_control:
             label: "{{ item.path | basename }}"
+
+    - name: Ensure the cart cleaner removes old carts
+      become: true
+      block:
+        - name: Get cart cleaner timer state
+          ansible.builtin.systemd_service:
+            name: ucsc-genome-browser-cart-cleaner.timer
+          register: cart_clean_timer
+
+        - name: Create two carts through hgTracks
+          ansible.builtin.uri:
+            url: http://localhost/cgi-bin/hgTracks?db=hg38&pix=1000
+            return_content: true
+            status_code: 200
+          loop:
+            - expired
+            - recent
+          register: cart_clean_responses
+
+        - name: Extract cart IDs from the Genome Browser responses
+          ansible.builtin.set_fact:
+            cart_clean_expired_hgsid: "{{ cart_clean_responses.results[0].content | regex_search('hgsid=([0-9A-Za-z_]+)', '\\1') | first | default('') }}"
+            cart_clean_recent_hgsid: "{{ cart_clean_responses.results[1].content | regex_search('hgsid=([0-9A-Za-z_]+)', '\\1') | first | default('') }}"
+
+        - name: Age only the first cart beyond the session cleanup threshold
+          ansible.builtin.command:
+            cmd: >-
+              mysql hgcentral -e "UPDATE sessionDb SET lastUse = '2020-01-01 00:00:00'
+              WHERE id = {{ cart_clean_expired_hgsid.split('_')[0] }}"
+          changed_when: true
+
+        - name: Run the cart cleaner
+          ansible.builtin.systemd_service:
+            name: ucsc-genome-browser-cart-cleaner.service
+            state: started
+
+        - name: Look up both carts after cleanup
+          ansible.builtin.command:
+            cmd: >-
+              mysql -N hgcentral -e "SELECT COUNT(*) FROM sessionDb
+              WHERE id = {{ cart_clean_expired_hgsid.split('_')[0] }};
+              SELECT COUNT(*) FROM sessionDb WHERE id = {{ cart_clean_recent_hgsid.split('_')[0] }}"
+          register: cart_clean_remaining
+          changed_when: false
+
+        - name: Assert the cart cleaner is enabled and cleanup removed only the aged cart
+          ansible.builtin.assert:
+            that:
+              - cart_clean_timer.status.UnitFileState == "enabled"
+              - cart_clean_timer.status.ActiveState == "active"
+              - cart_clean_remaining.stdout_lines == ["0", "1"]
+            fail_msg: "The cart cleaner timer is not active and enabled or it did not remove the aged cart while preserving the recent cart."
 
     - name: Ensure the genome assembly update timer is disabled
       block:

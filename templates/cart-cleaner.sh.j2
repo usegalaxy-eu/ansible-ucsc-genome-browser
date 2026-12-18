@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# rules of UCSC's hgcentralTidy
+set -euo pipefail
+
+MYSQL="{{ ucsc_genome_browser_setting_MYSQL }}"
+CHUNK={{ ucsc_genome_browser_cart_clean_chunk_size }}
+
+clean() {
+    local table=$1 rule=$2 id=0 max
+    max=$($MYSQL -NB hgcentral -e "SELECT COALESCE(MAX(id), 0) FROM $table")
+    while [ "$id" -lt "$max" ]; do
+        $MYSQL hgcentral -e "DELETE FROM $table WHERE id > $id AND id <= $((id + CHUNK))
+            AND lastUse < NOW() - INTERVAL {{ ucsc_genome_browser_cart_clean_recent_age_hours }} HOUR AND ($rule)"
+        id=$((id + CHUNK))
+    done
+}
+
+clean userDb "useCount <= {{ ucsc_genome_browser_cart_clean_user_low_use_count }} OR (useCount < {{ ucsc_genome_browser_cart_clean_user_max_use_count }} AND firstUse < NOW() - INTERVAL {{ ucsc_genome_browser_cart_clean_user_first_use_age_days }} DAY)
+    OR lastUse < NOW() - INTERVAL {{ ucsc_genome_browser_cart_clean_user_last_use_age_days }} DAY"
+clean sessionDb "lastUse < NOW() - INTERVAL {{ ucsc_genome_browser_cart_clean_session_last_use_age_days }} DAY
+    OR (useCount <= {{ ucsc_genome_browser_cart_clean_session_max_use_count }} AND firstUse < NOW() - INTERVAL {{ ucsc_genome_browser_cart_clean_session_first_use_age_days }} DAY)"
