@@ -33,6 +33,11 @@ ucsc_genome_browser_cart_clean_enabled: true
 ucsc_genome_browser_cart_clean_schedule: daily
 ucsc_genome_browser_cart_clean_script_path: /usr/local/bin/ucsc-genome-browser-cart-cleaner
 ucsc_genome_browser_cart_clean_chunk_size: 10000  # rows per DELETE, by id
+ucsc_genome_browser_cart_clean_recent_age_hours: 1
+ucsc_genome_browser_cart_clean_user_first_use_age_days: 7
+ucsc_genome_browser_cart_clean_user_last_use_age_days: 365
+ucsc_genome_browser_cart_clean_session_last_use_age_days: 14
+ucsc_genome_browser_cart_clean_session_first_use_age_days: 2
 
 # user data (`hgcentral`, `customTrash`, trash `ct/`) is backed up by a systemd timer
 ucsc_genome_browser_backup_enabled: true
