@@ -15,7 +15,7 @@ clean() {
     done
 }
 
-clean userDb "useCount <= 1 OR (useCount < 7 AND firstUse < NOW() - INTERVAL {{ ucsc_genome_browser_cart_clean_user_first_use_age_days }} DAY)
+clean userDb "useCount <= {{ ucsc_genome_browser_cart_clean_user_low_use_count }} OR (useCount < {{ ucsc_genome_browser_cart_clean_user_max_use_count }} AND firstUse < NOW() - INTERVAL {{ ucsc_genome_browser_cart_clean_user_first_use_age_days }} DAY)
     OR lastUse < NOW() - INTERVAL {{ ucsc_genome_browser_cart_clean_user_last_use_age_days }} DAY"
 clean sessionDb "lastUse < NOW() - INTERVAL {{ ucsc_genome_browser_cart_clean_session_last_use_age_days }} DAY
-    OR (useCount <= 1 AND firstUse < NOW() - INTERVAL {{ ucsc_genome_browser_cart_clean_session_first_use_age_days }} DAY)"
+    OR (useCount <= {{ ucsc_genome_browser_cart_clean_session_max_use_count }} AND firstUse < NOW() - INTERVAL {{ ucsc_genome_browser_cart_clean_session_first_use_age_days }} DAY)"
