@@ -539,11 +539,26 @@
             name: ucsc-genome-browser-cart-cleaner.timer
           register: cart_clean_timer
 
-        - name: Create an old cart
+        - name: Create two carts through hgTracks
+          ansible.builtin.uri:
+            url: http://localhost/cgi-bin/hgTracks?db=hg38&pix=1000
+            return_content: true
+            status_code: 200
+          loop:
+            - expired
+            - recent
+          register: cart_clean_responses
+
+        - name: Extract cart IDs from the Genome Browser responses
+          ansible.builtin.set_fact:
+            cart_clean_expired_hgsid: "{{ cart_clean_responses.results[0].content | regex_search('hgsid=([0-9A-Za-z_]+)', '\\1') | first | default('') }}"
+            cart_clean_recent_hgsid: "{{ cart_clean_responses.results[1].content | regex_search('hgsid=([0-9A-Za-z_]+)', '\\1') | first | default('') }}"
+
+        - name: Age only the first cart beyond the session cleanup threshold
           ansible.builtin.command:
             cmd: >-
-              mysql hgcentral -e "INSERT INTO userDb VALUES
-              (NULL, 'molecule', 0, '2020-01-01', '2020-01-01', 1, '')"
+              mysql hgcentral -e "UPDATE sessionDb SET lastUse = '2020-01-01 00:00:00'
+              WHERE id = {{ cart_clean_expired_hgsid.split('_')[0] }}"
           changed_when: true
 
         - name: Run the cart cleaner
@@ -551,19 +566,22 @@
             name: ucsc-genome-browser-cart-cleaner.service
             state: started
 
-        - name: Look up the old cart
+        - name: Look up both carts after cleanup
           ansible.builtin.command:
-            cmd: mysql -N hgcentral -e "SELECT COUNT(*) FROM userDb WHERE contents = 'molecule'"
-          register: old_cart
+            cmd: >-
+              mysql -N hgcentral -e "SELECT COUNT(*) FROM sessionDb
+              WHERE id = {{ cart_clean_expired_hgsid.split('_')[0] }};
+              SELECT COUNT(*) FROM sessionDb WHERE id = {{ cart_clean_recent_hgsid.split('_')[0] }}"
+          register: cart_clean_remaining
           changed_when: false
 
-        - name: Assert the cart cleaner is enabled and removed the old cart
+        - name: Assert the cart cleaner is enabled and cleanup removed only the aged cart
           ansible.builtin.assert:
             that:
               - cart_clean_timer.status.UnitFileState == "enabled"
               - cart_clean_timer.status.ActiveState == "active"
-              - old_cart.stdout == "0"
-            fail_msg: "The cart cleaner timer is not active or it did not remove an old cart."
+              - cart_clean_remaining.stdout_lines == ["0", "1"]
+            fail_msg: "The cart cleaner timer is not active and enabled or it did not remove the aged cart while preserving the recent cart."
 
     - name: Ensure the genome assembly update timer is disabled
       block:
