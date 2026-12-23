@@ -10,10 +10,11 @@ TRASHDIR="{{ trashdir }}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 trap 'rm -f "$BACKUP_DIR/.databases.tmp" "$BACKUP_DIR/.ct.tmp"' EXIT
 
-# skip the big tables that `cgiUpdate` reloads from UCSC's hgcentral.sql
+# skip the big tables that `cgiUpdate` reloads from UCSC's hgcentral.sql, and carts
 mysqldump --databases hgcentral customTrash \
     --ignore-table=hgcentral.assemblyList --ignore-table=hgcentral.asmAlias \
     --ignore-table=hgcentral.genark --ignore-table=hgcentral.genarkOrg \
+    --ignore-table=hgcentral.userDb --ignore-table=hgcentral.sessionDb \
     | gzip > "$BACKUP_DIR/.databases.tmp"
 mv "$BACKUP_DIR/.databases.tmp" "$BACKUP_DIR/databases-$STAMP.sql.gz"
 

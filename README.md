@@ -44,6 +44,20 @@ ucsc_genome_browser_dbtrash_url: https://hgdownload.soe.ucsc.edu/admin/exe/linux
 ucsc_genome_browser_dbtrash_checksum: "{{ undef() }}"  # e.g. "sha256:03324065300b652fdef59e514f8a44c76babb200b65e4bed0c65895d49aee1b5"
 ucsc_genome_browser_dbtrash_path: /usr/local/bin/dbTrash
 
+# old carts are deleted by a systemd timer
+ucsc_genome_browser_cart_clean_enabled: true
+ucsc_genome_browser_cart_clean_schedule: daily
+ucsc_genome_browser_cart_clean_script_path: /usr/local/bin/ucsc-genome-browser-cart-cleaner
+ucsc_genome_browser_cart_clean_chunk_size: 10000
+ucsc_genome_browser_cart_clean_recent_age_hours: 1
+ucsc_genome_browser_cart_clean_user_first_use_age_days: 7
+ucsc_genome_browser_cart_clean_user_last_use_age_days: 365
+ucsc_genome_browser_cart_clean_session_last_use_age_days: 14
+ucsc_genome_browser_cart_clean_session_first_use_age_days: 2
+ucsc_genome_browser_cart_clean_user_max_use_count: 7
+ucsc_genome_browser_cart_clean_user_low_use_count: 1
+ucsc_genome_browser_cart_clean_session_max_use_count: 1
+
 # user data (`hgcentral`, `customTrash`, trash `ct/`) is backed up by a systemd timer
 ucsc_genome_browser_backup_enabled: true
 ucsc_genome_browser_backup_schedule: daily
@@ -147,12 +161,21 @@ saved sessions keep their custom tracks) using UCSC's `dbTrash`. Set
 the binary and avoid re-downloading it on every run; leave it blank to skip the
 verification.
 
+Every visitor gets a cart that tracks their session state and settings. Carts
+are stored in `hgcentral.userDb` and `sessionDb`. Bots, which do not preserve
+their identity, fill these tables quickly. A further timer deletes old carts
+with the rules of UCSC's
+[`hgcentralTidy`](https://github.com/ucscGenomeBrowser/kent/blob/master/src/hg/hgcentralTidy/hgcentralTidy.c),
+for example carts used only once. Accounts and saved sessions are kept. Set
+`ucsc_genome_browser_cart_clean_enabled` to `false` to disable it.
+
 A further timer backs up the user data: user accounts and saved sessions
 (`hgcentral`), custom tracks (`customTrash`) and the custom track files in the
 trash `ct/` directory. The genome assemblies are not backed up, as they can be
-downloaded again, nor are the big `hgcentral` tables that the software update
-reloads from UCSC. Backups are written to `ucsc_genome_browser_backup_dir`
-(whose ownership and permissions can be adjusted via
+downloaded again, nor are carts and the big `hgcentral` tables that the
+software update reloads from UCSC. Backups are written to
+`ucsc_genome_browser_backup_dir` (whose ownership and permissions can be
+adjusted via
 `ucsc_genome_browser_backup_dir_owner`, `ucsc_genome_browser_backup_dir_group`
 and `ucsc_genome_browser_backup_dir_mode`) and kept for
 `ucsc_genome_browser_backup_keep_days` days. Point it to storage off the host.
