@@ -13,3 +13,31 @@
       loop:
         - gbdb/
         # - var/lib/mysql/
+
+- name: Place a backup to restore
+  hosts: all
+  become: true
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Create backup directory
+      ansible.builtin.file:
+        path: "{{ ucsc_genome_browser_backup_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Create backups
+      ansible.builtin.shell:
+        executable: /bin/bash
+        chdir: "{{ ucsc_genome_browser_backup_dir }}"
+        cmd: |
+          set -euo pipefail
+          echo "INSERT INTO hgcentral.namedSessionDb (userName, sessionName) VALUES ('molecule', 'restored');" \
+            | gzip > databases-20200101T000000Z.sql.gz
+          mkdir -p src/ct && touch src/ct/molecule-restored
+          tar --owner=apache:48 --group=apache:48 -czf ct-20200101T000000Z.tar.gz -C src ct
+          rm -r src
+          touch -d 2020-01-01 databases-20200101T000000Z.sql.gz ct-20200101T000000Z.tar.gz
+        creates: databases-20200101T000000Z.sql.gz
